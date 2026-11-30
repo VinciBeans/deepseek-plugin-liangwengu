@@ -14,7 +14,7 @@
  */
 import assert from 'node:assert/strict'
 
-const host = await import(new URL('../lib/index.js', import.meta.url).href)
+const host = await import(new URL('../packages/balance/lib/index.js', import.meta.url).href)
 
 assert.deepEqual(host.inject, ['connection'], 'the host half waits for Connection')
 

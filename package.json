@@ -1,38 +1,13 @@
 {
-  "name": "liangwengu",
-  "version": "0.2.2-rc.2",
-  "description": "梁文谷 DSH 插件：在会话标题栏右侧（日志导出按钮左侧）显示当前算力错峰时段（正常工作日 09:00–12:00 与 14:00–18:00 为梁文峰；其余时间——含整个周末、国家法定节假日与调休上班的周末——为梁文谷）、实时倒计时与 DeepSeek 账户余额，并在点击展开的菜单里给出官方价目表、本会话综合单价与余额详情；谷期跨天跨假期计算，直达下一个峰期开始。适配 dsh-v0.1.3-alpha.1 ~ v0.1.7-alpha.1 与 dsh-v0.2.2-rc.2；dsh-v0.1.2 及更早的兼容性已放弃，上游破坏性变更后本插件只跟进新版本。",
+  "name": "liangwengu-workspace",
+  "version": "0.3.0",
+  "private": true,
+  "description": "梁文谷 DSH 插件的单仓库根：两个可独立启停的 bundle（@liangwengu/timeslot 峰谷时段、@liangwengu/balance 余额）加一个构建期内联的私有共享库 packages/core。",
   "type": "module",
-  "main": "lib/index.js",
-  "types": "lib/types/src/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./lib/types/src/index.d.ts",
-      "default": "./lib/index.js"
-    },
-    "./client": {
-      "types": "./lib/types/src/client/index.d.ts",
-      "default": "./lib/client.js"
-    },
-    "./package.json": "./package.json"
-  },
-  "files": [
-    "lib",
-    "cordis.patch.yml"
-  ],
-  "dsh": {
-    "client": {
-      "platform": "web"
-    },
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    }
-  },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
-    "test": "node test/time-slot.test.mjs && node test/pricing.test.mjs && node test/balance.test.mjs && node test/host.test.mjs && node test/menu.test.mjs"
+    "test": "node test/time-slot.test.mjs && node test/pricing.test.mjs && node test/balance.test.mjs && node test/host.test.mjs && node test/menu.test.mjs && node test/panel-balance.test.mjs"
   },
   "license": "MIT",
   "devDependencies": {

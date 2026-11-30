@@ -27,7 +27,7 @@ globalThis.window = {
   },
 }
 
-await import(new URL('../lib/client.js', import.meta.url).href)
+await import(new URL('../packages/balance/lib/client.js', import.meta.url).href)
 
 const {
   BALANCE_PATH, BUILD_STAMP, badgeBalanceText, balanceEmptyText, balanceErrorText, balanceTone,

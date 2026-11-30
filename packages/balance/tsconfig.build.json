@@ -1,0 +1,15 @@
+{
+  // rootDir is `packages` (one level up) because this bundle inlines
+  // `packages/core/src`. Emitted paths therefore keep their package prefix:
+  // lib/types/balance/src/*.d.ts + lib/types/core/src/*.d.ts, matching the
+  // `types` fields in package.json.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "outDir": "lib/types",
+    "rootDir": ".."
+  },
+  "include": ["src", "../core/src"]
+}

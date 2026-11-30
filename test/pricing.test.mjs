@@ -27,7 +27,7 @@ globalThis.window = {
   },
 }
 
-await import(new URL('../lib/client.js', import.meta.url).href)
+await import(new URL('../packages/timeslot/lib/client.js', import.meta.url).href)
 
 const {
   OFFICIAL_MODELS, PRICING_SOURCE_URL, LEGACY_MODEL_ALIASES, FALLBACK_MODEL_ID,

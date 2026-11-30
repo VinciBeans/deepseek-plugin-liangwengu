@@ -24,7 +24,7 @@ import {
   PUBLIC_BASE_URL,
   fetchBalance,
   type BalanceSnapshot,
-} from './balance-api'
+} from './host/balance-api'
 
 export const inject = ['connection']
 

@@ -1,4 +1,4 @@
-window.__ModuleLoader__.load({ id: "liangwengu", factory: (require) => { var module = { exports: {} }; var exports = module.exports; Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+window.__ModuleLoader__.load({ id: "@liangwengu/balance", factory: (require) => { var module = { exports: {} }; var exports = module.exports; Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 "use strict";
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -18,19 +18,17 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// src/client/index.tsx
-var index_exports = {};
-__export(index_exports, {
+// packages/balance/src/client.tsx
+var client_exports = {};
+__export(client_exports, {
   BALANCE_PATH: () => BALANCE_PATH,
   BUILD_STAMP: () => BUILD_STAMP,
+  BalanceIndicator: () => BalanceIndicator,
   FALLBACK_MODEL_ID: () => FALLBACK_MODEL_ID,
-  HOLIDAY_SOURCE_URL: () => HOLIDAY_SOURCE_URL,
-  HOLIDAY_SPANS: () => HOLIDAY_SPANS,
   LEGACY_MODEL_ALIASES: () => LEGACY_MODEL_ALIASES,
   OFFICIAL_MODELS: () => OFFICIAL_MODELS,
   PRICING_SOURCE_URL: () => PRICING_SOURCE_URL,
   PRICING_UPDATED_AT: () => PRICING_UPDATED_AT,
-  TimeSlotIndicator: () => TimeSlotIndicator,
   activeRevision: () => activeRevision,
   apply: () => apply,
   badgeBalanceText: () => badgeBalanceText,
@@ -49,18 +47,12 @@ __export(index_exports, {
   formatBalanceEntries: () => formatBalanceEntries,
   formatBeijingDateTime: () => formatBeijingDateTime,
   formatCompactTokens: () => formatCompactTokens,
-  formatCountdown: () => formatCountdown,
   formatHitRate: () => formatHitRate,
   formatMoney: () => formatMoney,
   formatRate: () => formatRate,
-  getBeijingSeconds: () => getBeijingSeconds,
-  getBeijingWeekday: () => getBeijingWeekday,
-  getSlotLabel: () => getSlotLabel,
-  getSlotRemaining: () => getSlotRemaining,
   inject: () => inject,
   isBalanceLow: () => isBalanceLow,
   isEntryLow: () => isEntryLow,
-  isStatutoryHoliday: () => isStatutoryHoliday,
   jitteredDelayMs: () => jitteredDelayMs,
   lookupPricing: () => lookupPricing,
   nextPollDelayMs: () => nextPollDelayMs,
@@ -69,8 +61,8 @@ __export(index_exports, {
   tierLabel: () => tierLabel,
   totalTokens: () => totalTokens
 });
-module.exports = __toCommonJS(index_exports);
-var import_react4 = require("react");
+module.exports = __toCommonJS(client_exports);
+var import_react3 = require("react");
 
 // packages/core/src/pricing.ts
 function tierLabel(tier) {
@@ -180,7 +172,6 @@ function formatHitRate(rate2) {
 
 // packages/core/src/holidays.ts
 var DAY_MS = 864e5;
-var HOLIDAY_SOURCE_URL = "https://www.gov.cn/gongbao/2026/issue_13106/202611/content_7086651.html";
 var HOLIDAY_SPANS = [
   ["2026-01-01", "2026-01-03"],
   // 元旦
@@ -256,49 +247,13 @@ function isPeakMoment(date) {
   const minutes = getBeijingMinutes(date);
   return PEAK_SLOTS.some(([start, end]) => minutes >= start && minutes < end);
 }
-function getSlotLabel(date) {
-  return isPeakMoment(date) ? "\u5F53\u524D\u65F6\u6BB5\uFF1A\u6881\u6587\u5CF0" : "\u5F53\u524D\u65F6\u6BB5\uFF1A\u6881\u6587\u8C37";
-}
 function tierOf(date) {
   return isPeakMoment(date) ? "peak" : "offPeak";
 }
-var MAX_PEAK_SCAN_DAYS = 32;
-function getNextPeakStartMs(date) {
-  const ms = date.getTime();
-  const dayIndex = getBeijingDayIndex(date);
-  const dayStartMs = dayIndex * DAY_MS2 - BEIJING_OFFSET_MS;
-  for (let offset = 0; offset < MAX_PEAK_SCAN_DAYS; offset += 1) {
-    const startOfDayMs = dayStartMs + offset * DAY_MS2;
-    if (!isPeakDay(new Date(startOfDayMs))) continue;
-    for (const [start] of PEAK_SLOTS) {
-      const candidate = startOfDayMs + start * 60 * 1e3;
-      if (candidate > ms) return candidate;
-    }
-  }
-  return ms;
-}
-function getSlotRemaining(date) {
-  if (isPeakMoment(date)) {
-    const seconds = getBeijingSeconds(date);
-    const end = seconds < 12 * 3600 ? 12 * 3600 : 18 * 3600;
-    return end - seconds;
-  }
-  return Math.ceil((getNextPeakStartMs(date) - date.getTime()) / 1e3);
-}
-function formatCountdown(totalSeconds) {
-  const clamped = Math.max(0, Math.floor(totalSeconds));
-  const days = Math.floor(clamped / 86400);
-  const hours = Math.floor(clamped % 86400 / 3600);
-  const minutes = Math.floor(clamped % 3600 / 60);
-  const seconds = clamped % 60;
-  const pad = (value) => String(value).padStart(2, "0");
-  const time = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
-  return days > 0 ? `${days}\u5929 ${time}` : time;
-}
 
-// src/client/balance.ts
+// packages/balance/src/client/balance.ts
 var BALANCE_PATH = "/api/liangwengu.balance";
-var BUILD_STAMP = "665d024a";
+var BUILD_STAMP = "d3af49a8";
 var DEFAULT_INTERVAL_MS = 5e3;
 var DEFAULT_LOW_BALANCE_THRESHOLD = 10;
 var MAX_BACKOFF_TIER = 3;
@@ -513,7 +468,7 @@ function balanceUpdatedText(state) {
   return new Date(state.fetchedAt).toLocaleTimeString();
 }
 
-// src/client/BalanceSection.tsx
+// packages/balance/src/client/BalanceSection.tsx
 var import_react = require("react");
 var import_jsx_runtime = require("react/jsx-runtime");
 var BalanceSection = (0, import_react.memo)(function BalanceSection2({ state, onRefresh }) {
@@ -571,7 +526,7 @@ var BalanceSection = (0, import_react.memo)(function BalanceSection2({ state, on
   ] });
 });
 
-// src/client/CompositeSection.tsx
+// packages/core/src/CompositeSection.tsx
 var import_react2 = require("react");
 var import_jsx_runtime2 = require("react/jsx-runtime");
 var CompositeSection = (0, import_react2.memo)(function CompositeSection2({
@@ -638,83 +593,6 @@ var CompositeSection = (0, import_react2.memo)(function CompositeSection2({
       activeEntry.label,
       " \u8BA1\u4EF7\uFF1B \u53EF\u70B9\u51FB\u4E0A\u65B9\u6A21\u578B\u884C\u5207\u6362\u8BA1\u4EF7\u6A21\u578B\u3002"
     ] })
-  ] });
-});
-
-// src/client/PricingTable.tsx
-var import_react3 = require("react");
-var import_jsx_runtime3 = require("react/jsx-runtime");
-var PricingTable = (0, import_react3.memo)(function PricingTable2({
-  revision,
-  tier,
-  activeModelId,
-  onPick
-}) {
-  const at = revision.effectiveFrom;
-  const rows = (0, import_react3.useMemo)(() => OFFICIAL_MODELS.map((entry) => ({
-    id: entry.id,
-    name: entry.label,
-    rate: rateAt(activeRevision(entry.pricing, at), tier)
-  })), [at, tier]);
-  const upcoming = (0, import_react3.useMemo)(() => {
-    const groups = /* @__PURE__ */ new Map();
-    for (const entry of OFFICIAL_MODELS) {
-      const next = nextRevision(entry.pricing, at);
-      if (next === null) continue;
-      groups.set(next, [...groups.get(next) ?? [], entry.label]);
-    }
-    return [...groups];
-  }, [at]);
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-lwgu-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-lwgu-title", children: "DeepSeek \u5B98\u65B9\u5B9A\u4EF7" }),
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-lwgu-tier", children: tierLabel(tier) })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-lwgu-sub", children: [
-      "\u5143 / \u767E\u4E07 tokens \xB7 ",
-      revision.effectiveFrom === 0 ? `\u4EF7\u76EE\u8868\u66F4\u65B0\u4E8E ${PRICING_UPDATED_AT}` : `${formatBeijingDateTime(revision.effectiveFrom)} \u8D77\u751F\u6548`
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-lwgu-rule" }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-lwgu-grid", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-lwgu-grid-head", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: "\u6A21\u578B" }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: "\u7F13\u5B58\u547D\u4E2D" }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: "\u672A\u547D\u4E2D" }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: "\u8F93\u51FA" })
-      ] }),
-      rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
-        "button",
-        {
-          type: "button",
-          className: "dsh-lwgu-grid-row",
-          "aria-pressed": row.id === activeModelId,
-          onClick: () => {
-            onPick(row.id);
-          },
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: row.name }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: formatRate(row.rate.cacheHit) }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: formatRate(row.rate.cacheMiss) }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: formatRate(row.rate.output) })
-          ]
-        },
-        row.id
-      ))
-    ] }),
-    upcoming.map(([next, names]) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-lwgu-note", children: [
-      formatBeijingDateTime(next.effectiveFrom),
-      " \u8D77 ",
-      names.join(" / "),
-      " \u8C03\u4EF7\uFF1A \u547D\u4E2D ",
-      formatRate(next[tier].cacheHit),
-      " / \u672A\u547D\u4E2D ",
-      formatRate(next[tier].cacheMiss),
-      "/ \u8F93\u51FA ",
-      formatRate(next[tier].output),
-      "\uFF08",
-      tierLabel(tier),
-      "\uFF09"
-    ] }, names[0]))
   ] });
 });
 
@@ -871,21 +749,16 @@ var STYLE = `
   }
 `;
 
-// src/client/index.tsx
-var import_jsx_runtime4 = require("react/jsx-runtime");
-function TimeSlotIndicator({ useProjection, sessionId }) {
-  const [now, setNow] = (0, import_react4.useState)(() => /* @__PURE__ */ new Date());
-  const [open, setOpen] = (0, import_react4.useState)(false);
-  const [pickedModelId, setPickedModelId] = (0, import_react4.useState)(null);
-  const [pos, setPos] = (0, import_react4.useState)(null);
-  const anchorRef = (0, import_react4.useRef)(null);
-  const panelRef = (0, import_react4.useRef)(null);
-  const restoreFocusRef = (0, import_react4.useRef)(null);
-  (0, import_react4.useEffect)(() => {
-    setPickedModelId(null);
-  }, [sessionId]);
-  const [balanceState, setBalanceState] = (0, import_react4.useState)(() => balance.getSnapshot());
-  (0, import_react4.useEffect)(() => {
+// packages/balance/src/client.tsx
+var import_jsx_runtime3 = require("react/jsx-runtime");
+function BalanceIndicator({ useProjection }) {
+  const [open, setOpen] = (0, import_react3.useState)(false);
+  const [pos, setPos] = (0, import_react3.useState)(null);
+  const anchorRef = (0, import_react3.useRef)(null);
+  const panelRef = (0, import_react3.useRef)(null);
+  const restoreFocusRef = (0, import_react3.useRef)(null);
+  const [balanceState, setBalanceState] = (0, import_react3.useState)(() => balance.getSnapshot());
+  (0, import_react3.useEffect)(() => {
     setBalanceState(balance.getSnapshot());
     const unsubscribe = balance.subscribe(() => {
       setBalanceState(balance.getSnapshot());
@@ -896,19 +769,7 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
       release();
     };
   }, []);
-  (0, import_react4.useEffect)(() => {
-    let timer;
-    const scheduleNextTick = () => {
-      const delay = Math.max(50, 1e3 - (/* @__PURE__ */ new Date()).getMilliseconds());
-      timer = window.setTimeout(() => {
-        setNow(/* @__PURE__ */ new Date());
-        scheduleNextTick();
-      }, delay);
-    };
-    scheduleNextTick();
-    return () => window.clearTimeout(timer);
-  }, []);
-  (0, import_react4.useLayoutEffect)(() => {
+  (0, import_react3.useLayoutEffect)(() => {
     if (!open) {
       setPos(null);
       return;
@@ -938,7 +799,7 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
       window.removeEventListener("scroll", place, true);
     };
   }, [open]);
-  (0, import_react4.useLayoutEffect)(() => {
+  (0, import_react3.useLayoutEffect)(() => {
     if (open) {
       if (restoreFocusRef.current === null) {
         const active = document.activeElement;
@@ -950,10 +811,10 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
     restoreFocusRef.current = null;
     if (target !== null && document.contains(target)) target.focus();
   }, [open]);
-  (0, import_react4.useLayoutEffect)(() => {
+  (0, import_react3.useLayoutEffect)(() => {
     if (open && pos !== null) panelRef.current?.focus();
   }, [open, pos]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react3.useEffect)(() => {
     if (!open) return;
     const onPointerDown = (event) => {
       const target = event.target;
@@ -972,63 +833,44 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
-  const label = getSlotLabel(now);
-  const countdown = formatCountdown(getSlotRemaining(now));
+  const now = /* @__PURE__ */ new Date();
   const tier = tierOf(now);
-  const peak = tier === "peak";
-  const countdownId = (0, import_react4.useId)();
   const usage = useProjection("tokenUsage");
   const modelSelection = useProjection("modelSelection");
   const sessionModelId = modelSelection?.next?.model ?? modelSelection?.lastUsed?.model ?? null;
   const sessionPricedId = canonicalModelId(sessionModelId);
-  const sessionPriced = sessionPricedId !== void 0;
-  const activeModelId = pickedModelId ?? sessionPricedId ?? FALLBACK_MODEL_ID;
+  const activeModelId = sessionPricedId ?? FALLBACK_MODEL_ID;
   const activeEntry = OFFICIAL_MODELS.find((entry) => entry.id === activeModelId) ?? OFFICIAL_MODELS[0];
   const revision = activeRevision(activeEntry.pricing, now.getTime());
-  const onPickModel = (0, import_react4.useCallback)((modelId) => {
-    setPickedModelId(modelId);
-  }, []);
-  const onRefreshBalance = (0, import_react4.useCallback)(() => {
+  const onRefreshBalance = (0, import_react3.useCallback)(() => {
     balance.refresh();
   }, []);
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { ref: anchorRef, className: "dsh-liangwengu-anchor", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("style", { children: STYLE }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { ref: anchorRef, className: "dsh-liangwengu-anchor", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("style", { children: STYLE }),
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
       "button",
       {
         type: "button",
         className: "dsh-liangwengu",
         "aria-haspopup": "dialog",
         "aria-expanded": open,
-        "aria-label": `${label}\uFF0C\u4F59\u989D ${badgeBalanceText(balanceState)}\uFF0C\u67E5\u770B\u5B9A\u4EF7\u4E0E\u4F59\u989D`,
-        "aria-describedby": countdownId,
+        "aria-label": `\u4F59\u989D ${badgeBalanceText(balanceState)}\uFF0C\u67E5\u770B\u7EFC\u5408\u5355\u4EF7\u4E0E\u4F59\u989D`,
         onClick: () => {
           setOpen((current) => !current);
         },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-lwgu-dot", "data-peak": peak ? "true" : "false" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: label }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-lwgu-sep", "aria-hidden": "true", children: "\xB7" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dsh-lwgu-countdown", id: countdownId, children: [
-            "\u5269\u4F59 ",
-            countdown
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-lwgu-sep", "aria-hidden": "true", children: "|" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dsh-lwgu-balance", "data-tone": balanceTone(balanceState), children: [
-            "\u4F59\u989D ",
-            badgeBalanceText(balanceState)
-          ] })
-        ]
+        children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-lwgu-balance", "data-tone": balanceTone(balanceState), children: [
+          "\u4F59\u989D ",
+          badgeBalanceText(balanceState)
+        ] })
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-lwgu-sr", "aria-live": "polite", children: label }),
-    open && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+    open && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
       "div",
       {
         ref: panelRef,
         className: "dsh-lwgu-panel",
         role: "dialog",
-        "aria-label": "DeepSeek \u5B9A\u4EF7\u4E0E\u7EFC\u5408\u5355\u4EF7",
+        "aria-label": "\u7EFC\u5408\u5355\u4EF7\u4E0E\u8D26\u6237\u4F59\u989D",
         tabIndex: -1,
         style: {
           left: pos?.left ?? 0,
@@ -1036,17 +878,7 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
           visibility: pos === null ? "hidden" : "visible"
         },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
-            PricingTable,
-            {
-              revision,
-              tier,
-              activeModelId,
-              onPick: onPickModel
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-lwgu-rule" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             CompositeSection,
             {
               usage,
@@ -1056,8 +888,8 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
               sessionModelId
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-lwgu-rule" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(BalanceSection, { state: balanceState, onRefresh: onRefreshBalance })
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-lwgu-rule" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(BalanceSection, { state: balanceState, onRefresh: onRefreshBalance })
         ]
       }
     )
@@ -1067,8 +899,8 @@ var inject = ["slots"];
 function apply(ctx) {
   ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register({
     name: "conversation.session.header.utilities",
-    id: "\u6881\u6587\u8C37",
-    order: -1
-  }, TimeSlotIndicator));
+    id: "\u6881\u6587\u8C37\xB7\u4F59\u989D",
+    order: -2
+  }, BalanceIndicator));
 }
 return module.exports; } });

@@ -1,4 +1,4 @@
-// src/balance-api.ts
+// packages/balance/src/host/balance-api.ts
 var PUBLIC_BASE_URL = "https://api.deepseek.com";
 var BalanceError = class extends Error {
   code;
@@ -61,13 +61,13 @@ function parseBalanceResponse(raw) {
   return { isAvailable: record.is_available, entries };
 }
 
-// src/index.ts
+// packages/balance/src/index.ts
 var inject = ["connection"];
 var DEFAULT_INTERVAL_MS = 5e3;
 var DEFAULT_LOW_BALANCE_THRESHOLD = 10;
 var DEFAULT_API_KEY_ENV = "DEEPSEEK_API_KEY";
 var DEFAULT_TIMEOUT_MS2 = 1e4;
-var HOST_BUILD = "665d024a";
+var HOST_BUILD = "d3af49a8";
 var BALANCE_PATH = "/api/liangwengu.balance";
 var COALESCE_MS = 1500;
 function resolveConfig(config) {

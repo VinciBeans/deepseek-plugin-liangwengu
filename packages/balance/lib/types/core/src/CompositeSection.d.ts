@@ -1,4 +1,4 @@
-import { type OfficialModel, type PriceTier, type RateRevision, type TokenBuckets } from '../../packages/core/src/pricing';
+import { type OfficialModel, type PriceTier, type RateRevision, type TokenBuckets } from './pricing';
 export interface CompositeSectionProps {
     /** Cumulative session usage; undefined until the projection reports any. */
     readonly usage: TokenBuckets | undefined;

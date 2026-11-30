@@ -19,7 +19,7 @@ import {
   tierLabel,
   type PriceTier,
   type RateRevision,
-} from '../../packages/core/src/pricing'
+} from './pricing'
 
 export interface PricingTableProps {
   /** The revision in force for the priced model, and the instant this block reads the table at. */

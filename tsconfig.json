@@ -17,5 +17,5 @@
       "@deepseek-ai/cordis": ["./node_modules/@deepseek-ai/cordis/lib/types/index.d.ts"]
     }
   },
-  "include": ["src", "packages/core/src"]
+  "include": ["packages/core/src", "packages/timeslot/src", "packages/balance/src"]
 }

@@ -34,7 +34,7 @@ globalThis.window = {
   },
 }
 
-await import(new URL('../lib/client.js', import.meta.url).href)
+await import(new URL('../packages/timeslot/lib/client.js', import.meta.url).href)
 
 const { getSlotLabel, getSlotRemaining, formatCountdown, getBeijingSeconds, getBeijingWeekday, isStatutoryHoliday } = plugin
 assert.equal(typeof getSlotLabel, 'function')

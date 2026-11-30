@@ -1,0 +1,7 @@
+# dsh 组合包层（bundle layer）：把「峰谷时段」插入 web 配置树。
+#
+# 本包只负责时段胶囊与官方价目表，不注册任何宿主路由、不读任何凭据；
+# 与「梁文谷·余额」是两行、两个 bundle，各自启停互不影响。
+- insert:
+    - id: '梁文谷·峰谷时段'
+      name: '@liangwengu/timeslot'
