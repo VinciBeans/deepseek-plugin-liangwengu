@@ -1,7 +1,0 @@
-# dsh 组合包层（bundle layer）：把「余额」插入 web 配置树。
-#
-# 本包提供额度胶囊、综合单价与宿主侧的 /api/liangwengu-balance.balance 路由；
-# 与「梁文谷·峰谷时段」是两行、两个 bundle，各自启停互不影响。
-- insert:
-    - id: '梁文谷·余额'
-      name: '@liangwengu/balance'

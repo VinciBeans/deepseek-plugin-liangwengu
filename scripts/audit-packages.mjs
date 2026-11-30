@@ -11,8 +11,10 @@ import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 const PACKAGES = [
-  { dir: 'packages/timeslot', name: '@liangwengu/timeslot', row: '梁文谷·峰谷时段' },
-  { dir: 'packages/balance', name: '@liangwengu/balance', row: '梁文谷·余额' },
+  // The single installable bundle. The internal packages (core / timeslot /
+  // balance) are private source libraries now: they carry no dsh metadata, so
+  // they cannot be installed as separate plugins by mistake.
+  { dir: '.', name: 'liangwengu', row: '梁文谷' },
 ]
 
 let failures = 0
@@ -54,7 +56,7 @@ for (const pkg of PACKAGES) {
   }
 
   // `files` is what actually ships; the metadata files must be in it.
-  for (const entry of ['lib', 'cordis.patch.yml', 'locale', 'icon.svg', 'docs']) {
+  for (const entry of ['lib', 'cordis.patch.yml', 'locale', 'icon.svg', 'docs/DETAIL.md']) {
     check(manifest.files?.includes(entry), `files ships ${entry}`)
   }
 
@@ -82,17 +84,20 @@ for (const pkg of PACKAGES) {
   const client = readFileSync(join(pkg.dir, 'lib/client.js'), 'utf8')
   const stamp = /var BUILD_STAMP = "([0-9a-f]{8})"/.exec(client)
   check(stamp !== null, 'browser artifact carries an 8-hex stamp')
-  // Independence: neither artifact may carry the other bundle's module id.
-  const other = PACKAGES.find(entry => entry !== pkg)
-  check(!client.includes(other.name), `browser artifact does not reference ${other.name}`)
-  check(!client.includes(other.row), `browser artifact does not reference ${other.row}`)
+  // One bundle carries both halves: neither half may leak in as a package
+  // reference (they are inlined), and both slot ids must be present.
+  // esbuild emits ASCII-only output, so CJK literals arrive as \xHH / \uHHHH
+  // escapes; decode before matching rather than re-encoding the needles.
+  const decoded = client
+    .replace(/\\x([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\u([0-9A-Fa-f]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+  for (const id of ['梁文谷·峰谷时段', '梁文谷·余额']) {
+    check(decoded.includes(id), `browser artifact registers ${id}`)
+  }  for (const internal of ['@liangwengu/timeslot', '@liangwengu/balance', '@liangwengu/core']) {
+    check(!client.includes(internal), `internal package ${internal} is inlined, not referenced by name`)
+  }
 }
-
-// The two stamps must differ: identical stamps would mean one package never
-// picked up its own sources.
-const stamps = PACKAGES.map(pkg => /var BUILD_STAMP = "([0-9a-f]{8})"/.exec(readFileSync(join(pkg.dir, 'lib/client.js'), 'utf8'))?.[1])
 console.log('')
-check(new Set(stamps).size === 2, `the two bundles carry distinct stamps (${stamps.join(' / ')})`)
 
 console.log(`\n${failures === 0 ? 'acceptance audit passed' : `acceptance audit FAILED (${failures})`}`)
 process.exit(failures === 0 ? 0 : 1)

@@ -23,6 +23,7 @@ export function apply(ctx: ClientContext): void {
   applyBalance(ctx)
 }
 
+export { BUILD_STAMP } from '../packages/balance/src/client'
 export { halvesSettings, updateHalvesSettings } from '../packages/core/src/settings'
 export { BalanceIndicator } from '../packages/balance/src/client'
 export { TimeSlotIndicator } from '../packages/timeslot/src/client'
