@@ -1269,7 +1269,15 @@ var STYLE = `
 
 // packages/balance/src/client.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
-var BUILD_STAMP = "a5398189";
+var BUILD_STAMP = "efdcd4c4";
+function serviceOf(services, name) {
+  if (typeof services.get !== "function") return void 0;
+  try {
+    return services.get(name);
+  } catch {
+    return void 0;
+  }
+}
 async function post(path, body) {
   const response = await fetch(path, {
     method: "POST",
@@ -1357,13 +1365,14 @@ function BalanceIndicator({ useProjection }) {
 var inject = ["slots"];
 function apply(ctx) {
   const services = ctx;
-  const remote = services.remote;
+  const remote = serviceOf(services, "remote");
+  const locale = serviceOf(services, "locale");
   const namespace = remote?.account ?? remote;
   const account = probeAccountRemote(remote) && namespace !== void 0 ? createAccountTransport({
     remote: namespace,
     // Allowed to throw: the transport wraps it into `account-failed`.
     metadata: () => accountClientMetadata(
-      services.locale.getSnapshot().active,
+      locale.getSnapshot().active,
       DSH_CLIENT_VERSION
     )
   }) : null;

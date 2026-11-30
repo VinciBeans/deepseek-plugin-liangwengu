@@ -58,8 +58,29 @@ export const BUILD_STAMP: string = __LWGU_STAMP__
 
 /** The client services this plugin reads; both are optional at runtime (D-14). */
 interface ClientServices {
+  /** The non-throwing service accessor every cordis context mixes in. */
+  get?(name: string): unknown
   readonly remote?: unknown
   readonly locale?: { getSnapshot(): { readonly active: string } }
+}
+
+/**
+ * Read an optional client service without tripping cordis's inject guard.
+ *
+ * Property access on `ctx` throws for anything not declared in `inject`, and
+ * declaring `remote`/`locale` as required would keep the whole row — both
+ * halves — from mounting on a host that lacks them.
+ * @param services - the client context, narrowed to what this half reads.
+ * @param name - service name.
+ * @returns the service, or undefined when the host does not provide it.
+ */
+function serviceOf(services: ClientServices, name: 'remote' | 'locale'): unknown {
+  if (typeof services.get !== 'function') return undefined
+  try {
+    return services.get(name)
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -235,7 +256,13 @@ export const inject = ['slots']
  */
 export function apply(ctx: ClientContext): void {
   const services = ctx as unknown as ClientServices
-  const remote = services.remote
+  // `ctx.remote` / `ctx.locale` throw on an undeclared inject ("cannot get
+  // property … without inject"), and declaring them as required would keep the
+  // whole plugin — timeslot half included — from mounting on a host that lacks
+  // them. `ctx.get` is the non-throwing accessor: absent services come back
+  // undefined, and the account path degrades instead of the plugin vanishing.
+  const remote = serviceOf(services, 'remote')
+  const locale = serviceOf(services, 'locale') as { getSnapshot(): { readonly active: string } } | undefined
   const namespace = (remote as { readonly account?: AccountRemoteLike } | null | undefined)?.account
     ?? (remote as AccountRemoteLike | undefined)
   const account = probeAccountRemote(remote) && namespace !== undefined
@@ -243,7 +270,7 @@ export function apply(ctx: ClientContext): void {
         remote: namespace,
         // Allowed to throw: the transport wraps it into `account-failed`.
         metadata: () => accountClientMetadata(
-          services.locale!.getSnapshot().active,
+          locale!.getSnapshot().active,
           DSH_CLIENT_VERSION,
         ),
       })

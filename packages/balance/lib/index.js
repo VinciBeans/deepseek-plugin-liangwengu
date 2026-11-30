@@ -1155,7 +1155,7 @@ var Config = import_schemastery.default.object({
 });
 var DEFAULT_API_KEY_ENV = "DEEPSEEK_API_KEY";
 var DEFAULT_TIMEOUT_MS2 = 1e4;
-var BUILD_STAMP = "a5398189";
+var BUILD_STAMP = "efdcd4c4";
 var BALANCE_PATH = "/api/liangwengu-balance.balance";
 var COALESCE_MS = 1500;
 var DISABLED_MESSAGE = 'balance queries are disabled while mode is "account"; the browser half reads the account path directly';

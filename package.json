@@ -43,7 +43,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "verify": "node scripts/audit-packages.mjs",
-    "test": "node test/time-slot.test.mjs && node test/pricing.test.mjs && node test/balance.test.mjs && node test/host.test.mjs && node test/snapshot.test.mjs && node test/mode.test.mjs && node test/wire.test.mjs && node test/menu.test.mjs && node test/panel-balance.test.mjs && node test/plugin.test.mjs"
+    "test": "node test/time-slot.test.mjs && node test/pricing.test.mjs && node test/balance.test.mjs && node test/host.test.mjs && node test/snapshot.test.mjs && node test/mode.test.mjs && node test/wire.test.mjs && node test/menu.test.mjs && node test/panel-balance.test.mjs && node test/plugin.test.mjs && node test/plugin-mount.test.mjs"
   },
   "dependencies": {
     "schemastery": "^3.18.0"
