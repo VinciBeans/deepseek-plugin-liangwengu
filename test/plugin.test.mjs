@@ -67,6 +67,12 @@ assert.deepEqual(
 assert.equal(typeof byId.get('梁文谷·峰谷时段').component, 'function')
 assert.equal(typeof byId.get('梁文谷·余额').component, 'function')
 
+// Applying twice must not register twice: a dynamic reload or HMR remount would
+// otherwise hit the slot registry's duplicate-id guard and fail the page's whole
+// plugin sync.
+plugin.apply(ctx)
+assert.equal(entries.length, 2, 'a second apply is a no-op')
+
 // ── the per-half switches are part of the same plugin ──────────────────────
 assert.deepEqual(
   { showTimeslot: plugin.halvesSettings().showTimeslot, showBalance: plugin.halvesSettings().showBalance },

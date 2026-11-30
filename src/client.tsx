@@ -15,12 +15,39 @@ import { apply as applyTimeslot } from '../packages/timeslot/src/client'
 export const inject = ['slots']
 
 /**
+ * Guards against a second `apply` on the same module instance.
+ *
+ * DSH can mount a client plugin more than once in a page (dynamic reload, HMR,
+ * a row that comes back after re-enable). Slot registration is keyed by entry
+ * id, so a second call would either throw "already has an entry with id …" and
+ * fail the page's whole plugin sync, or silently shadow the first capsule.
+ */
+let mounted = false
+
+/**
  * Register both capsules into the session header's utilities row.
+ *
+ * Each half registers independently and a failure in one must not take the
+ * other down: before the halves shipped in one bundle they were separate
+ * modules, and a stale instance of one of them can still be registered in a
+ * page that was loaded before the upgrade. That collision is worth a console
+ * line, not a broken sync.
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  applyTimeslot(ctx)
-  applyBalance(ctx)
+  if (mounted) return
+  mounted = true
+  const halves: readonly (readonly [string, (context: ClientContext) => void])[] = [
+    ['timeslot', applyTimeslot],
+    ['balance', applyBalance],
+  ]
+  for (const [name, register] of halves) {
+    try {
+      register(ctx)
+    } catch (error) {
+      console.error(`liangwengu: the ${name} half could not register its capsule`, error)
+    }
+  }
 }
 
 export { BUILD_STAMP } from '../packages/balance/src/client'
