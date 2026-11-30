@@ -73,7 +73,7 @@ dsh --profile web --dump-config          # 看到 liangwengu 层即安装成功
 >
 > **官方页面列出的模型**：最新定价把所有 flash 模型统一为 `deepseek-flash`（当前为 DeepSeek-V4.1-Flash-1017，菜单显示 V4.1-Flash），与 `deepseek-v4-pro`（V4-Pro）共同构成两行。已下线的 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 仍可调用，请求由 V4.1-Flash 按 Flash 价格计费；它们不单独成行，而是以别名映射到 `deepseek-flash`——历史会话记录的是旧名时，综合单价照常按 Flash 计价，菜单会注明「旧模型名」。
 >
-> 法定节假日是另一块**逐年数据**：`src/client/holidays.ts` 的 `HOLIDAY_SPANS` 按[《国务院办公厅关于 2026 年部分节假日安排的通知》](https://www.gov.cn/gongbao/2025/issue_12406/202511/content_7048922.html)列出整天放假区间（含连休里的周末）。次年的安排公布后追加区间即可，判定代码不用动；调休上班日不必单列——它们固定落在周六/周日，已被「周末全天为谷期」覆盖，测试锁住了这条口径。
+> 法定节假日是另一块**逐年数据**：`src/client/holidays.ts` 的 `HOLIDAY_SPANS` 按[《国务院办公厅关于 2026 年部分节假日安排的通知》](https://www.gov.cn/gongbao/2025/issue_12406/202511/content_7048922.html)与[《国务院办公厅关于 2027 年部分节假日安排的通知》](https://www.gov.cn/gongbao/2026/issue_13106/202611/content_7086651.html)列出整天放假区间（含连休里的周末）。次年的安排公布后追加区间即可，判定代码不用动；调休上班日不必单列——它们固定落在周六/周日，已被「周末全天为谷期」覆盖，测试锁住了这条口径。
 
 **第二块 · 本会话综合单价。** 读取当前会话的 `tokenUsage` 投影（未命中输入 / 缓存读取 / 缓存写入 / 输出四个互斥桶），给出：
 

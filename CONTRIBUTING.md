@@ -123,8 +123,11 @@ typecheck + build + test，各自 pin 到固定 commit。
 判「正常工作日」），放假日期在 `src/client/holidays.ts` 的 `HOLIDAY_SPANS`。
 
 更新次年安排：国务院办公厅一般在头一年 11 月公布（2026 年那份是国办发明电〔2025〕7 号，
-2025-11-04 发布），拿到通知后往 `HOLIDAY_SPANS` 追加 `['YYYY-MM-DD', 'YYYY-MM-DD']` 区间，
-并同步 `HOLIDAY_SOURCE_URL`、`test/time-slot.test.mjs` 的 `NOTICE_SPANS`。只加数据，判定代码不动。
+2025-11-04 发布；2027 年那份是国办发明电〔2026〕10 号，2026-11-05 发布），拿到通知后往
+`HOLIDAY_SPANS` 追加 `['YYYY-MM-DD', 'YYYY-MM-DD']` 区间（单日假期两端写同一天），把
+`HOLIDAY_SOURCE_URL` 换成**最新**那份通知的链接（旧链接留在模块注释里），并同步
+`test/time-slot.test.mjs` 的 `NOTICE_SPANS`、`NOTICE_MAKEUP_DAYS` 与逐年日历日数断言。
+只加数据，判定代码不动。
 表里记的是通知的**整天放假区间**（连休两端都算，含其中的周末），不是「法定节假日」本身那几天：
 官方按整段假期计费（2026 年中秋 3 天 + 国庆 7 天 = 10 天）。表未覆盖的日期按裸规则判定。
 
