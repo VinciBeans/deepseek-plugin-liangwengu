@@ -21,7 +21,6 @@ export declare const inject: string[];
  * @param ctx - client root context.
  */
 export declare function apply(ctx: ClientContext): void;
-export { BUILD_STAMP } from '../packages/balance/src/client';
 export { halvesSettings, updateHalvesSettings } from '../packages/core/src/settings';
 export { BalanceIndicator } from '../packages/balance/src/client';
 export { TimeSlotIndicator } from '../packages/timeslot/src/client';

@@ -8,7 +8,7 @@
  * the shared `core/settings` record the balance poller keeps current.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { apply as applyBalance } from '../packages/balance/src/client'
+import { apply as applyBalance, BUILD_STAMP } from '../packages/balance/src/client'
 import { apply as applyTimeslot } from '../packages/timeslot/src/client'
 
 /** Required services (cordis fiber inject): the slot registry. */
@@ -37,6 +37,9 @@ let mounted = false
 export function apply(ctx: ClientContext): void {
   if (mounted) return
   mounted = true
+  // One line, once: which build this page actually loaded. Without it a stale
+  // client module and a broken build look identical from the console.
+  console.info(`[liangwengu] client ${BUILD_STAMP}`)
   const halves: readonly (readonly [string, (context: ClientContext) => void])[] = [
     ['timeslot', applyTimeslot],
     ['balance', applyBalance],
@@ -50,7 +53,7 @@ export function apply(ctx: ClientContext): void {
   }
 }
 
-export { BUILD_STAMP } from '../packages/balance/src/client'
+
 export { halvesSettings, updateHalvesSettings } from '../packages/core/src/settings'
 export { BalanceIndicator } from '../packages/balance/src/client'
 export { TimeSlotIndicator } from '../packages/timeslot/src/client'
