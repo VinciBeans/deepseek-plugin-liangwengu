@@ -21,7 +21,7 @@
  * deny (spawn EPERM). The CLI produces byte-identical output.
  */
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
@@ -125,6 +125,10 @@ for (const pkg of PACKAGES) {
   const define = [`--define:__LWGU_STAMP__=${JSON.stringify(stamp)}`]
 
   await mkdir(`${pkg.dir}/lib`, { recursive: true })
+  // tsc only writes the declarations it can see; it never removes those of a
+  // deleted or renamed source. Without this wipe, a removed component keeps
+  // shipping a stale .d.ts (and `files` then packs it into the tarball).
+  await rm(`${pkg.dir}/lib/types`, { recursive: true, force: true })
 
   // ── node half ───────────────────────────────────────────────────────────
   run(ESBUILD, [
