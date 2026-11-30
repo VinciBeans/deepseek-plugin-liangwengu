@@ -22,7 +22,7 @@ export const inject = ['slots']
  * id, so a second call would either throw "already has an entry with id …" and
  * fail the page's whole plugin sync, or silently shadow the first capsule.
  */
-let mounted = false
+const mountedContexts = new WeakSet<object>()
 
 /**
  * Register both capsules into the session header's utilities row.
@@ -35,8 +35,11 @@ let mounted = false
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  if (mounted) return
-  mounted = true
+  // Keyed by context, not by module: the same module may legitimately be applied
+  // to a fresh context (a new page, or a test mounting a different host), while
+  // a repeat apply to the *same* context is the one that must not double-register.
+  if (mountedContexts.has(ctx)) return
+  mountedContexts.add(ctx)
   // One line, once: which build this page actually loaded. Without it a stale
   // client module and a broken build look identical from the console.
   console.info(`[liangwengu] client ${BUILD_STAMP}`)

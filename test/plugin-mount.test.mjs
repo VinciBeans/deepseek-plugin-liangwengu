@@ -53,6 +53,33 @@ assert.deepEqual(
   'both halves register even when the account services are absent',
 )
 
+// Production shape: `remote` is a proxy that guards its namespace properties.
+// Reading `remote.account` through it throws "cannot get property
+// `remote.account` without inject" — the account half must fetch the namespace
+// itself (`ctx.get('"'"'remote.account'"'"')`) and never touch `remote`.
+const guardedRegistered = []
+const guardedRoot = new Context()
+guardedRoot.provide('slots', {
+  inject(_name, callback) { callback() },
+  register(definition) { guardedRegistered.push(definition.id) },
+})
+guardedRoot.provide('locale', { getSnapshot: () => ({ active: 'zh' }) })
+guardedRoot.provide('remote', new Proxy({}, {
+  get(_target, property) {
+    throw new Error(`cannot get property "remote.${String(property)}" without inject`)
+  },
+}))
+guardedRoot.provide('remote.account', {
+  async getBalance() { return { ok: true, value: null } },
+})
+
+assert.doesNotThrow(() => plugin.apply(guardedRoot), 'a guarded remote namespace must not break apply')
+assert.deepEqual(
+  guardedRegistered.slice().sort(),
+  ['梁文谷·余额', '梁文谷·峰谷时段'].sort(),
+  'both halves register against a guarded remote',
+)
+
 // The host half must mount too, and only needs the Connection service.
 const hostRegistered = []
 const hostRoot = new Context()

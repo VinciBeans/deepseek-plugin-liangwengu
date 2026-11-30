@@ -74,7 +74,7 @@ interface ClientServices {
  * @param name - service name.
  * @returns the service, or undefined when the host does not provide it.
  */
-function serviceOf(services: ClientServices, name: 'remote' | 'locale'): unknown {
+function serviceOf(services: ClientServices, name: string): unknown {
   if (typeof services.get !== 'function') return undefined
   try {
     return services.get(name)
@@ -261,11 +261,12 @@ export function apply(ctx: ClientContext): void {
   // whole plugin — timeslot half included — from mounting on a host that lacks
   // them. `ctx.get` is the non-throwing accessor: absent services come back
   // undefined, and the account path degrades instead of the plugin vanishing.
-  const remote = serviceOf(services, 'remote')
+  // Fetch the namespace itself, never `remote.account` through the `remote`
+  // service: that proxy guards its namespace properties and throws
+  // `cannot get property "remote.account" without inject`.
+  const namespace = serviceOf(services, 'remote.account') as AccountRemoteLike | undefined
   const locale = serviceOf(services, 'locale') as { getSnapshot(): { readonly active: string } } | undefined
-  const namespace = (remote as { readonly account?: AccountRemoteLike } | null | undefined)?.account
-    ?? (remote as AccountRemoteLike | undefined)
-  const account = probeAccountRemote(remote) && namespace !== undefined
+  const account = probeAccountRemote(namespace) && namespace !== undefined
     ? createAccountTransport({
         remote: namespace,
         // Allowed to throw: the transport wraps it into `account-failed`.

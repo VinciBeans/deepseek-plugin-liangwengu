@@ -1269,7 +1269,7 @@ var STYLE = `
 
 // packages/balance/src/client.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
-var BUILD_STAMP = "efdcd4c4";
+var BUILD_STAMP = "c7404c8e";
 function serviceOf(services, name) {
   if (typeof services.get !== "function") return void 0;
   try {
@@ -1365,10 +1365,9 @@ function BalanceIndicator({ useProjection }) {
 var inject = ["slots"];
 function apply(ctx) {
   const services = ctx;
-  const remote = serviceOf(services, "remote");
+  const namespace = serviceOf(services, "remote.account");
   const locale = serviceOf(services, "locale");
-  const namespace = remote?.account ?? remote;
-  const account = probeAccountRemote(remote) && namespace !== void 0 ? createAccountTransport({
+  const account = probeAccountRemote(namespace) && namespace !== void 0 ? createAccountTransport({
     remote: namespace,
     // Allowed to throw: the transport wraps it into `account-failed`.
     metadata: () => accountClientMetadata(
