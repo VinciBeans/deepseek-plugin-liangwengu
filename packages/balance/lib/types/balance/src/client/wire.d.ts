@@ -25,6 +25,9 @@ import type { Transport } from './store';
 export declare const BALANCE_PATH = "/api/liangwengu-balance.balance";
 /** The knobs the host publishes on every answer. */
 export interface RouteConfig {
+    /** Whether each half should be shown; absent on a host that predates them. */
+    readonly showTimeslot?: boolean;
+    readonly showBalance?: boolean;
     readonly mode: ModeSetting;
     readonly pollIntervalMs: number;
     readonly accountPollIntervalMs: number;

@@ -91,7 +91,7 @@ var MIN_ACCOUNT_RETRY_MS = 6e4;
 var DEFAULT_LOW_BALANCE_THRESHOLD = 10;
 var DEFAULT_API_KEY_ENV = "DEEPSEEK_API_KEY";
 var DEFAULT_TIMEOUT_MS2 = 1e4;
-var BUILD_STAMP = "4f9cdac6";
+var BUILD_STAMP = "6623c791";
 var BALANCE_PATH = "/api/liangwengu-balance.balance";
 var COALESCE_MS = 1500;
 var DISABLED_MESSAGE = 'balance queries are disabled while mode is "account"; the browser half reads the account path directly';
@@ -118,7 +118,11 @@ function resolveConfig(raw) {
     // than clampable: fall back to the default instead of silently warning at 0.
     lowBalanceThreshold: typeof input.lowBalanceThreshold === "number" && Number.isFinite(input.lowBalanceThreshold) && input.lowBalanceThreshold >= 0 ? input.lowBalanceThreshold : DEFAULT_LOW_BALANCE_THRESHOLD,
     apiKeyEnv: typeof apiKeyEnv === "string" && apiKeyEnv.length > 0 ? apiKeyEnv : DEFAULT_API_KEY_ENV,
-    baseUrl: typeof baseUrl === "string" && baseUrl.length > 0 ? baseUrl : PUBLIC_BASE_URL
+    baseUrl: typeof baseUrl === "string" && baseUrl.length > 0 ? baseUrl : PUBLIC_BASE_URL,
+    // Anything but an explicit `false` keeps a half visible: a config written by
+    // an older version must not silently hide the capsule its owner still wants.
+    showTimeslot: input.showTimeslot !== false,
+    showBalance: input.showBalance !== false
   };
 }
 function launchEnvironment() {
@@ -235,7 +239,9 @@ function toRouteConfig(config) {
     pollIntervalMs: config.intervalMs,
     accountPollIntervalMs: config.accountIntervalMs,
     accountRetryMs: config.accountRetryMs,
-    lowBalanceThreshold: config.lowBalanceThreshold
+    lowBalanceThreshold: config.lowBalanceThreshold,
+    showTimeslot: config.showTimeslot,
+    showBalance: config.showBalance
   };
 }
 export {

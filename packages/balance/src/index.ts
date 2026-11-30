@@ -46,6 +46,10 @@ export interface PluginConfig {
   apiKeyEnv?: string
   /** API origin; default `https://api.deepseek.com`. */
   baseUrl?: string
+  /** Show the peak/off-peak capsule (default true). */
+  showTimeslot?: boolean
+  /** Show the balance capsule (default true). */
+  showBalance?: boolean
 }
 
 /** What the browser half sees after defaults and clamping. */
@@ -168,6 +172,10 @@ export function resolveConfig(raw: unknown): ResolvedConfig {
         : DEFAULT_LOW_BALANCE_THRESHOLD,
     apiKeyEnv: typeof apiKeyEnv === 'string' && apiKeyEnv.length > 0 ? apiKeyEnv : DEFAULT_API_KEY_ENV,
     baseUrl: typeof baseUrl === 'string' && baseUrl.length > 0 ? baseUrl : PUBLIC_BASE_URL,
+    // Anything but an explicit `false` keeps a half visible: a config written by
+    // an older version must not silently hide the capsule its owner still wants.
+    showTimeslot: input.showTimeslot !== false,
+    showBalance: input.showBalance !== false,
   }
 }
 
@@ -344,6 +352,13 @@ interface RouteConfig {
   readonly accountPollIntervalMs: number
   readonly accountRetryMs: number
   readonly lowBalanceThreshold: number
+  /**
+   * Per-half switches. Kept here rather than imported from `client/wire.ts`
+   * because the host half must not depend on the browser half; the two
+   * declarations are the wire contract's two sides.
+   */
+  readonly showTimeslot: boolean
+  readonly showBalance: boolean
 }
 
 /**
@@ -358,5 +373,7 @@ function toRouteConfig(config: ResolvedConfig): RouteConfig {
     accountPollIntervalMs: config.accountIntervalMs,
     accountRetryMs: config.accountRetryMs,
     lowBalanceThreshold: config.lowBalanceThreshold,
+    showTimeslot: config.showTimeslot,
+    showBalance: config.showBalance,
   }
 }

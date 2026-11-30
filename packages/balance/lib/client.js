@@ -255,6 +255,19 @@ function tierOf(date) {
   return isPeakMoment(date) ? "peak" : "offPeak";
 }
 
+// packages/core/src/settings.ts
+var current = {
+  showTimeslot: true,
+  showBalance: true
+};
+function halvesSettings() {
+  return current;
+}
+function updateHalvesSettings(patch) {
+  if (typeof patch.showTimeslot === "boolean") current.showTimeslot = patch.showTimeslot;
+  if (typeof patch.showBalance === "boolean") current.showBalance = patch.showBalance;
+}
+
 // packages/core/src/snapshot.ts
 var DECIMAL = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
 var ZERO = { sign: 0, int: "", frac: "" };
@@ -598,6 +611,9 @@ function foldRouteConfig(base, probed) {
     lowBalanceThreshold: clamp(probed.lowBalanceThreshold, base.lowBalanceThreshold, 0, Number.MAX_SAFE_INTEGER)
   };
 }
+function applyHalves(probed) {
+  updateHalvesSettings({ showTimeslot: probed.showTimeslot, showBalance: probed.showBalance });
+}
 function isFailure(error) {
   if (typeof error !== "object" || error === null) return false;
   const code = error.code;
@@ -715,6 +731,7 @@ function createBalanceStore(opts) {
       }
       if (probed !== null) {
         config = foldRouteConfig(config, probed);
+        applyHalves(probed);
         configReady = true;
       }
       const at = now();
@@ -1252,7 +1269,7 @@ var STYLE = `
 
 // packages/balance/src/client.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
-var BUILD_STAMP = "4f9cdac6";
+var BUILD_STAMP = "6623c791";
 async function post(path, body) {
   const response = await fetch(path, {
     method: "POST",
@@ -1304,7 +1321,7 @@ function BalanceIndicator({ useProjection }) {
         "aria-expanded": open,
         "aria-label": `\u4F59\u989D ${badgeBalanceText(balanceState)} \xB7 ${sourceBadgeText(balanceState)}\uFF0C\u67E5\u770B\u672C\u4F1A\u8BDD\u7EFC\u5408\u5355\u4EF7`,
         onClick: () => {
-          setOpen((current) => !current);
+          setOpen((current2) => !current2);
         },
         children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-lwgu-balance", "data-tone": balanceTone(balanceState), children: [
           "\u4F59\u989D ",
@@ -1355,6 +1372,6 @@ function apply(ctx) {
     name: "conversation.session.header.utilities",
     id: "\u6881\u6587\u8C37\xB7\u4F59\u989D",
     order: -2
-  }, BalanceIndicator));
+  }, (props) => halvesSettings().showBalance ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(BalanceIndicator, { ...props }) : null));
 }
 return module.exports; } });

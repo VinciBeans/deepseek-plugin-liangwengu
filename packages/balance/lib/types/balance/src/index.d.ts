@@ -17,6 +17,10 @@ export interface PluginConfig {
     apiKeyEnv?: string;
     /** API origin; default `https://api.deepseek.com`. */
     baseUrl?: string;
+    /** Show the peak/off-peak capsule (default true). */
+    showTimeslot?: boolean;
+    /** Show the balance capsule (default true). */
+    showBalance?: boolean;
 }
 /** What the browser half sees after defaults and clamping. */
 type ResolvedConfig = Required<PluginConfig>;

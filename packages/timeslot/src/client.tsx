@@ -55,6 +55,7 @@ import {
   tierOf,
 } from '../../core/src/time-slot'
 import { PanelShell } from '../../core/src/PanelShell'
+import { halvesSettings } from '../../core/src/settings'
 import { PricingTable } from '../../core/src/PricingTable'
 import { STYLE } from '../../core/src/styles'
 
@@ -222,5 +223,8 @@ export function apply(ctx: ClientContext): void {
     name: 'conversation.session.header.utilities',
     id: '梁文谷·峰谷时段',
     order: -1,
-  }, TimeSlotIndicator))
+    // Gated here rather than inside the capsule: the switch lives in the plugin's
+    // config, so flipping it must mount/unmount the whole component instead of
+    // leaving its effects (the per-second tick) running behind an empty render.
+  }, (props: IndicatorProps) => (halvesSettings().showTimeslot ? <TimeSlotIndicator {...props} /> : null)))
 }

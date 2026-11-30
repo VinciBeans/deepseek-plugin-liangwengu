@@ -376,6 +376,15 @@ function PanelShell({ open, label, anchorRef, onClose, children }) {
   );
 }
 
+// packages/core/src/settings.ts
+var current = {
+  showTimeslot: true,
+  showBalance: true
+};
+function halvesSettings() {
+  return current;
+}
+
 // packages/core/src/PricingTable.tsx
 var import_react2 = require("react");
 var import_jsx_runtime2 = require("react/jsx-runtime");
@@ -660,7 +669,7 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
         "aria-label": `${label}\uFF0C\u67E5\u770B\u5B9A\u4EF7`,
         "aria-describedby": countdownId,
         onClick: () => {
-          setOpen((current) => !current);
+          setOpen((current2) => !current2);
         },
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-lwgu-dot", "data-peak": peak ? "true" : "false" }),
@@ -694,13 +703,16 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
     )
   ] });
 }
-var BUILD_STAMP = "533673be";
+var BUILD_STAMP = "4366c18a";
 var inject = ["slots"];
 function apply(ctx) {
   ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register({
     name: "conversation.session.header.utilities",
     id: "\u6881\u6587\u8C37\xB7\u5CF0\u8C37\u65F6\u6BB5",
     order: -1
-  }, TimeSlotIndicator));
+    // Gated here rather than inside the capsule: the switch lives in the plugin's
+    // config, so flipping it must mount/unmount the whole component instead of
+    // leaving its effects (the per-second tick) running behind an empty render.
+  }, (props) => halvesSettings().showTimeslot ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(TimeSlotIndicator, { ...props }) : null));
 }
 return module.exports; } });

@@ -62,16 +62,27 @@ const ESBUILD = esbuildBinary()
 
 const PACKAGES = [
   {
+    // The one installable bundle. Its sources inline all three internal packages.
+    dir: '.',
+    id: 'liangwengu',
+    node: 'src/index.ts',
+    browser: 'src/client.tsx',
+    roots: ['src', 'packages/core/src', 'packages/timeslot/src', 'packages/balance/src'],
+  },
+  {
+    // Internal package, built only so its own test suites can load real artifacts.
     dir: 'packages/timeslot',
     id: '@liangwengu/timeslot',
     node: 'src/index.ts',
     browser: 'src/client.tsx',
+    roots: ['packages/timeslot/src', 'packages/core/src'],
   },
   {
     dir: 'packages/balance',
     id: '@liangwengu/balance',
     node: 'src/index.ts',
     browser: 'src/client.tsx',
+    roots: ['packages/balance/src', 'packages/core/src'],
   },
 ]
 
@@ -121,7 +132,7 @@ for (const pkg of PACKAGES) {
   // transport reports is a committed constant (packages/balance/src/client/
   // dsh-version.ts): injecting it here would make the committed artifacts depend
   // on the build host and break the "fresh build matches lib/**" gate.
-  const stamp = await sourceStamp([`${pkg.dir}/src`, 'packages/core/src'])
+  const stamp = await sourceStamp(pkg.roots)
   const define = [`--define:__LWGU_STAMP__=${JSON.stringify(stamp)}`]
 
   await mkdir(`${pkg.dir}/lib`, { recursive: true })

@@ -1,0 +1,14 @@
+{
+  // The bundle inlines all three internal packages, so rootDir is the repository
+  // root and the emitted declarations keep their directory prefix:
+  // lib/types/src/*.d.ts + lib/types/packages/{core,timeslot,balance}/src/*.d.ts.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "outDir": "lib/types",
+    "rootDir": "."
+  },
+  "include": ["src", "packages/core/src", "packages/timeslot/src", "packages/balance/src"]
+}

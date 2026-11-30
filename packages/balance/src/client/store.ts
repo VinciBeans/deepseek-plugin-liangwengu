@@ -23,6 +23,7 @@
  * Cooldowns only change which transport is read; they never clear `entries`.
  */
 import type { BalanceSnapshot, WalletEntry, WalletSource } from '../../../core/src/snapshot'
+import { updateHalvesSettings } from '../../../core/src/settings'
 import { ACCOUNT_CODES } from './account'
 import { resolveMode, type ModeReason, type ModeSetting } from './mode'
 import { jitteredDelayMs, nextPollDelayMs } from './view'
@@ -130,6 +131,11 @@ function foldRouteConfig(base: StoreConfig, probed: RouteConfig): StoreConfig {
     accountRetryMs: clamp(probed.accountRetryMs, base.accountRetryMs, 60_000, 3_600_000),
     lowBalanceThreshold: clamp(probed.lowBalanceThreshold, base.lowBalanceThreshold, 0, Number.MAX_SAFE_INTEGER),
   }
+}
+
+/** Adopt the halves switches the host reported (absent keys keep their value). */
+function applyHalves(probed: RouteConfig): void {
+  updateHalvesSettings({ showTimeslot: probed.showTimeslot, showBalance: probed.showBalance })
 }
 
 /** Whether a caught value looks like a `TransportFailure` this store can render. */
@@ -307,6 +313,7 @@ export function createBalanceStore(opts: {
       }
       if (probed !== null) {
         config = foldRouteConfig(config, probed)
+        applyHalves(probed)
         configReady = true
       }
 
