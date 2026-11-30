@@ -1,14 +1,16 @@
 /**
- * Balance smoke test for the built DSH browser-half plugin.
+ * Balance store and display rules for the built DSH browser-half plugin.
  *
  * Loads lib/client.js through the same __ModuleLoader__ shape the DSH web
- * client uses, then checks the poller's scheduling rules, its state machine
- * (success adopts the host's knobs, failure keeps the last good snapshot), and
- * the display rules the badge reads from that state.
+ * client uses, then checks the poller's scheduling arithmetic, its state machine
+ * (success adopts the host's knobs, failure keeps the last good snapshot), the
+ * freshness window on mount, reference counting, and the frozen badge text
+ * table.
  *
- * The transport is injected, so no wire and no timer is involved: `acquire()`
- * polls once and starts the schedule, releasing stops it, and `acquire()` is the
- * only public trigger the store has — the one-shot `refresh()` is gone.
+ * Both transports are injected, so no wire and no network are involved:
+ * `acquire()` polls once and starts the schedule, releasing stops it, and
+ * `acquire()` is the only public trigger the store has — there is no one-shot
+ * `refresh()`.
  */
 import assert from 'node:assert/strict'
 import { jsxRuntimeStub, reactDomStub, reactStub } from './react-stub.mjs'
@@ -31,39 +33,71 @@ await import(new URL('../packages/balance/lib/client.js', import.meta.url).href)
 
 const {
   BALANCE_PATH, BUILD_STAMP, badgeBalanceText, balanceTone, createBalanceStore,
-  jitteredDelayMs, nextPollDelayMs,
+  jitteredDelayMs, nextPollDelayMs, sourceBadgeText,
 } = plugin
 
-/** Let a poll's promise chain (callStatus → state write) settle. */
+/** Let a poll's promise chain (probe → fetch → state write) settle. */
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
-/**
- * Poll the store once through its public surface.
- *
- * `acquire()` polls immediately; releasing in the same tick leaves no timer
- * behind, because the `arm()` that follows the in-flight poll only schedules
- * while the store is still running.
- */
+/** A controllable clock, because the store compares its own timestamps. */
+function makeClock(start = 1_700_000_000_000) {
+  let value = start
+  return {
+    now: () => value,
+    advance(ms) { value += ms },
+    set(ms) { value = ms },
+  }
+}
+
+/** Drive one polling cycle through the only public trigger the store has. */
 async function pollOnce(store) {
   const release = store.acquire()
   release()
   await flush()
 }
 
-const SNAPSHOT = {
-  isAvailable: true,
-  entries: [{
-    currency: 'CNY',
-    totalBalance: '110.00',
-    grantedBalance: '0.00',
-    toppedUpBalance: '110.00',
-  }],
+/** The host's config snapshot as the route reports it. */
+const ROUTE_CONFIG = {
+  mode: 'auto',
   pollIntervalMs: 30_000,
+  accountPollIntervalMs: 60_000,
+  accountRetryMs: 600_000,
   lowBalanceThreshold: 10,
 }
 
+const APKEY_ENTRIES = [{ currency: 'CNY', total: '110.00' }]
+
+/**
+ * A fake API-key transport with a swappable answer and call counters.
+ * @param entries - successful entries to answer with.
+ */
+function fakeApiKey(entries = APKEY_ENTRIES) {
+  let failure
+  let current = entries
+  let fetches = 0
+  let probes = 0
+  return {
+    transport: {
+      source: 'apikey',
+      async fetch(now) {
+        fetches += 1
+        if (failure !== undefined) throw failure
+        return { source: 'apikey', isAvailable: true, entries: current, fetchedAt: now }
+      },
+      async probeConfig() {
+        probes += 1
+        return ROUTE_CONFIG
+      },
+    },
+    calls: () => fetches,
+    probeCalls: () => probes,
+    succeed(next = APKEY_ENTRIES) { failure = undefined; current = next },
+    fail(error) { failure = error },
+  }
+}
+
 // ── the route the host half registers ──────────────────────────────────────
-assert.equal(BALANCE_PATH, '/api/liangwengu.balance')
+assert.equal(BALANCE_PATH, '/api/liangwengu-balance.balance')
 
 // ── backoff ────────────────────────────────────────────────────────────────
 // Healthy: the configured interval. Then max((k+1)×interval, k×10s), capped at tier 3.
@@ -76,10 +110,10 @@ assert.equal(nextPollDelayMs(9, 5_000), 30_000)
 assert.equal(nextPollDelayMs(1, 30_000), 60_000)
 assert.equal(nextPollDelayMs(2, 30_000), 90_000)
 assert.equal(nextPollDelayMs(3, 30_000), 120_000)
+// The account path's own interval drives the same formula.
+assert.equal(nextPollDelayMs(1, 60_000), 120_000)
 
 // ── jitter: ±10%, and never a phase that is not spread ─────────────────────
-// Independent tabs must not poll in lockstep, but the spread stays bounded so
-// the configured interval keeps meaning what it says.
 assert.equal(jitteredDelayMs(5_000, () => 0), 4_500)
 assert.equal(jitteredDelayMs(5_000, () => 0.5), 5_000)
 assert.equal(jitteredDelayMs(5_000, () => 1), 5_500)
@@ -90,47 +124,73 @@ for (const sample of [0, 0.25, 0.5, 0.75, 1]) {
   assert.ok(jittered >= 27_000 && jittered <= 33_000, `30s stays within ±10% (got ${jittered})`)
 }
 
-// ── store: first success, then a failure that keeps the good snapshot ──────
+// ── store: cold state, first success, then a failure that keeps the data ───
 {
-  let calls = 0
-  let answer = { ok: true, value: SNAPSHOT }
-  const store = createBalanceStore(async () => { calls += 1; return answer })
+  const clock = makeClock()
+  const fake = fakeApiKey()
+  const store = createBalanceStore({ apikey: fake.transport, account: null, now: clock.now })
 
   const cold = store.getSnapshot()
+  assert.equal(cold.source, null)
+  assert.equal(cold.mode, 'auto')
+  assert.equal(cold.reason, 'account-unavailable', 'auto without the account namespace falls back to the key path')
   assert.equal(cold.entries, undefined)
+  assert.equal(cold.isAvailable, undefined)
+  assert.equal(cold.fetchedAt, undefined)
   assert.equal(cold.loading, false)
   assert.equal(cold.failureCount, 0)
-  assert.equal(cold.pollIntervalMs, 5_000)
+  assert.equal(cold.lastError, undefined)
+  assert.equal(cold.signedOut, false)
+  assert.equal(cold.accountAvailable, false)
+  assert.equal(cold.accountCheckedAt, undefined)
+  assert.equal(cold.intervalMs, 5_000)
   assert.equal(cold.lowBalanceThreshold, 10)
+  assert.equal(cold.configReady, false)
   assert.equal(badgeBalanceText(cold), '—')
   assert.equal(balanceTone(cold), 'none')
+  assert.equal(sourceBadgeText(cold), '未启用')
   assert.equal(store.refresh, undefined, 'polling is driven by acquire, not a one-shot refresh')
 
-  await pollOnce(store)
+  // The first frame is "loading", before the transport has answered.
+  const release = store.acquire()
+  assert.equal(store.getSnapshot().loading, true, 'acquiring publishes a loading frame')
+  assert.equal(badgeBalanceText(store.getSnapshot()), '查询中…')
+  await flush()
+  release()
+
   const warmed = store.getSnapshot()
-  assert.equal(calls, 1)
+  assert.equal(fake.calls(), 1)
   assert.equal(warmed.loading, false)
-  assert.deepEqual(warmed.entries, SNAPSHOT.entries)
+  assert.equal(warmed.source, 'apikey')
+  assert.deepEqual(warmed.entries, APKEY_ENTRIES)
   assert.equal(warmed.isAvailable, true)
-  assert.equal(typeof warmed.fetchedAt, 'number')
+  assert.equal(warmed.fetchedAt, clock.now())
   assert.equal(warmed.failureCount, 0)
   assert.equal(warmed.lastError, undefined)
-  // The host's knobs replace this plugin's defaults.
-  assert.equal(warmed.pollIntervalMs, 30_000)
+  // The host's knobs replace this plugin's defaults, and configReady flips.
+  assert.equal(warmed.intervalMs, 30_000)
+  assert.equal(warmed.lowBalanceThreshold, 10)
+  assert.equal(warmed.configReady, true)
   assert.equal(badgeBalanceText(warmed), '￥110.00')
   assert.equal(balanceTone(warmed), 'ok')
+  assert.equal(sourceBadgeText(warmed), 'API key')
 
-  answer = { ok: false, error: { code: 'network', message: 'boom' } }
+  // A failure keeps the last good snapshot and flags it stale. (Past the 5s
+  // window first: a remount right after a success would legitimately skip the
+  // upstream query.)
+  fake.fail({ code: 'network', message: 'boom' })
+  clock.advance(6_000)
   await pollOnce(store)
   const failed = store.getSnapshot()
   assert.equal(failed.failureCount, 1)
   assert.deepEqual(failed.lastError, { code: 'network', message: 'boom' })
-  // Stale, not blank: the last good amount survives and is flagged.
-  assert.deepEqual(failed.entries, SNAPSHOT.entries)
-  assert.equal(badgeBalanceText(failed), '￥110.00 ⚠')
+  assert.deepEqual(failed.entries, APKEY_ENTRIES)
+  assert.equal(failed.source, 'apikey')
+  assert.equal(badgeBalanceText(failed), '￥110.00', 'the stale amount carries no warning mark any more')
   assert.equal(balanceTone(failed), 'stale')
 
-  answer = { ok: true, value: SNAPSHOT }
+  fake.succeed()
+  clock.advance(6_000)
   await pollOnce(store)
   assert.equal(store.getSnapshot().failureCount, 0)
   assert.equal(store.getSnapshot().lastError, undefined)
@@ -139,85 +199,160 @@ for (const sample of [0, 0.25, 0.5, 0.75, 1]) {
 
 // ── store: acquiring starts polling, releasing stops it ───────────────────
 {
-  let calls = 0
-  const store = createBalanceStore(async () => { calls += 1; return { ok: true, value: SNAPSHOT } })
+  const clock = makeClock()
+  const fake = fakeApiKey()
+  const store = createBalanceStore({ apikey: fake.transport, account: null, now: clock.now })
   const releaseFirst = store.acquire()
   await flush()
-  assert.equal(calls, 1, 'the first acquire polls immediately')
+  assert.equal(fake.calls(), 1, 'the first acquire polls immediately')
   const releaseSecond = store.acquire()
   await flush()
-  assert.equal(calls, 1, 'a second consumer shares the running poller')
+  assert.equal(fake.calls(), 1, 'a second consumer shares the running poller')
   releaseSecond()
   await flush()
-  assert.equal(calls, 1, 'polling continues while one consumer remains')
+  assert.equal(fake.calls(), 1, 'polling continues while one consumer remains')
   releaseFirst()
   await flush()
-  assert.equal(calls, 1, 'the last release stops the schedule')
+  assert.equal(fake.calls(), 1, 'the last release stops the schedule')
   // Releasing twice is a no-op, not a broken reference count.
   releaseFirst()
   store.acquire()()
+  await flush()
 }
 
-// ── states without data ────────────────────────────────────────────────────
+// ── store: the 5s freshness window on acquire (D-16) ───────────────────────
 {
-  let answer = { ok: false, error: { code: 'no-key', message: 'no API key' } }
-  const store = createBalanceStore(async () => answer)
+  const clock = makeClock(1_000_000)
+  const fake = fakeApiKey()
+  const store = createBalanceStore({ apikey: fake.transport, account: null, now: clock.now })
+
+  await pollOnce(store)
+  assert.equal(fake.calls(), 1)
+  const probesAfterFirst = fake.probeCalls()
+
+  clock.advance(2_000)
+  await pollOnce(store)
+  assert.equal(fake.calls(), 1, 'a success younger than 5s skips the upstream query')
+  assert.ok(fake.probeCalls() > probesAfterFirst, 'but the config probe still runs')
+
+  // The window compares absolute times, so a clock behind the last read is
+  // inside it too (browser clock adjustments must not re-query).
+  clock.advance(-5_000)
+  await pollOnce(store)
+  assert.equal(fake.calls(), 1, 'the freshness window is an absolute difference')
+
+  clock.advance(9_000)
+  await pollOnce(store)
+  assert.equal(fake.calls(), 2, 'past the window the mount queries again')
+}
+
+// ── states without data: the frozen badge table ────────────────────────────
+{
+  const clock = makeClock()
+  const store = createBalanceStore({
+    apikey: {
+      source: 'apikey',
+      async fetch() { throw { code: 'no-key', message: 'no API key' } },
+      async probeConfig() { return null },
+    },
+    account: null,
+    now: clock.now,
+  })
   await pollOnce(store)
   const missingKey = store.getSnapshot()
+  assert.equal(missingKey.configReady, false, 'a failed probe leaves the defaults and no error')
   assert.equal(badgeBalanceText(missingKey), '未配置密钥')
   assert.equal(balanceTone(missingKey), 'none')
-
-  answer = { ok: false, error: { code: 'api', message: 'HTTP 500' } }
-  await pollOnce(store)
-  assert.equal(badgeBalanceText(store.getSnapshot()), '查询失败')
-
-  // Malformed answers are failures too, never a crash.
-  const malformed = createBalanceStore(async () => ({ ok: true }))
-  await pollOnce(malformed)
-  assert.equal(malformed.getSnapshot().failureCount, 1)
-  assert.equal(malformed.getSnapshot().lastError?.code, 'api')
-  assert.equal(badgeBalanceText(malformed.getSnapshot()), '查询失败')
+  assert.equal(sourceBadgeText(missingKey), '未启用')
 }
 
-// ── low balance ────────────────────────────────────────────────────────────
-{
-  const entry = { currency: 'CNY', totalBalance: '3.20', grantedBalance: '3.20', toppedUpBalance: '0.00' }
-  const low = {
-    entries: [entry],
-    isAvailable: true,
-    fetchedAt: 0,
-    loading: false,
+// The table itself, driven by hand so every row is covered without a transport.
+const baseState = {
+  source: 'apikey',
+  mode: 'auto',
+  reason: 'explicit',
+  entries: undefined,
+  isAvailable: undefined,
+  fetchedAt: undefined,
+  loading: false,
+  failureCount: 1,
+  lastError: { code: 'network' },
+  signedOut: false,
+  accountAvailable: true,
+  accountCheckedAt: undefined,
+  intervalMs: 5_000,
+  lowBalanceThreshold: 10,
+  configReady: true,
+}
+const withError = code => ({ ...baseState, lastError: { code } })
+
+assert.equal(badgeBalanceText({ ...baseState, failureCount: 0, lastError: undefined }), '—', 'never queried successfully')
+assert.equal(badgeBalanceText({ ...baseState, loading: true }), '查询中…', 'loading wins over everything')
+assert.equal(badgeBalanceText({ ...baseState, loading: true, entries: APKEY_ENTRIES }), '查询中…', 'even with a stale amount behind it')
+assert.equal(badgeBalanceText(withError('unauthorized')), '密钥无效')
+assert.equal(badgeBalanceText(withError('no-key')), '未配置密钥')
+assert.equal(badgeBalanceText(withError('disabled')), '查询失败')
+for (const code of ['network', 'api', 'invalid-response', 'transport', 'malformed', 'host-missing', 'account-failed', 'remote-unavailable']) {
+  assert.equal(badgeBalanceText(withError(code)), '查询失败', `${code} reads as 查询失败`)
+}
+assert.equal(badgeBalanceText(withError('signed-out')), '未登录')
+// An empty-but-available wallet list is not the same fact as `—`.
+assert.equal(
+  badgeBalanceText({ ...baseState, entries: [], isAvailable: true, failureCount: 0, lastError: undefined }),
+  '无余额记录',
+)
+// An upstream that declares the balance unusable says so, whatever the amount.
+assert.equal(
+  badgeBalanceText({ ...baseState, entries: APKEY_ENTRIES, isAvailable: false, failureCount: 0, lastError: undefined }),
+  '余额不可用',
+)
+assert.equal(
+  badgeBalanceText({ ...baseState, entries: APKEY_ENTRIES, failureCount: 0, lastError: undefined }),
+  '￥110.00',
+)
+// Multi-currency is shown side by side, never folded or converted (W5).
+assert.equal(
+  badgeBalanceText({
+    ...baseState,
+    entries: [{ currency: 'CNY', total: '110.00' }, { currency: 'USD', total: '5.5' }],
     failureCount: 0,
     lastError: undefined,
-    pollIntervalMs: 5_000,
-    lowBalanceThreshold: 10,
-  }
-  assert.equal(balanceTone(low), 'low')
-  assert.equal(badgeBalanceText(low), '￥3.20 ⚠')
-  // The amount rules themselves live on the snapshot API and are covered by
-  // snapshot.test.mjs; here only the tone derived from the polled state matters.
-  assert.equal(balanceTone({ ...low, entries: [{ ...entry, totalBalance: '10.00' }] }), 'ok')
-  // An unusable account alerts regardless of the amount.
-  assert.equal(balanceTone({ ...low, entries: [{ ...entry, totalBalance: '999.00' }], isAvailable: false }), 'low')
+  }),
+  '￥110.00 · $5.50',
+)
+
+// ── tone table ─────────────────────────────────────────────────────────────
+{
+  const withEntries = total => ({ ...baseState, entries: [{ currency: 'CNY', total }], failureCount: 0, lastError: undefined })
+  assert.equal(balanceTone(withEntries('3.20')), 'low')
+  assert.equal(balanceTone({ ...withEntries('3.20'), lowBalanceThreshold: 1 }), 'ok')
+  assert.equal(balanceTone(withEntries('110.00')), 'ok')
+  assert.equal(balanceTone({ ...withEntries('110.00'), failureCount: 1 }), 'stale')
+  assert.equal(balanceTone({ ...withEntries('999.00'), isAvailable: false }), 'low', 'an unusable balance is low regardless of amount')
+  assert.equal(balanceTone({ ...withEntries('-1') }), 'low', 'a negative balance is low')
+  assert.equal(balanceTone({ ...baseState, entries: [] }), 'none', 'an empty wallet list has no amount to colour')
+  assert.equal(balanceTone({ ...baseState, loading: true }), 'none', 'loading without data has nothing to colour')
 }
 
+// ── source badge ───────────────────────────────────────────────────────────
+assert.equal(sourceBadgeText({ ...baseState, source: 'account' }), '账号')
+assert.equal(sourceBadgeText({ ...baseState, source: 'apikey' }), 'API key')
+assert.equal(sourceBadgeText({ ...baseState, source: null }), '未启用')
+
 // ── build stamp ────────────────────────────────────────────────────────────
-// The mismatch line went away with the detail block; the stamp itself is still
-// what lets a stale host build be recognised at all.
 assert.match(BUILD_STAMP, /^[0-9a-f]{8}$/, 'the bundle carries a source stamp')
 
 // ── what is no longer public ───────────────────────────────────────────────
-// The detail block and its formatting helpers are gone: the currency sign, the
-// per-entry join and the per-entry threshold check are package-private now, and
-// the panel-text builders went with the panel they wrote.
+// The old all-in-one poller module is gone: its display helpers are private to
+// view.ts and its module-scoped singleton is replaced by an assembled store.
 for (const gone of [
-  'currencySign', 'formatBalanceEntries', 'isEntryLow',
+  'balance', 'currencySign', 'formatBalanceEntries', 'isEntryLow',
   'balanceEmptyText', 'balanceErrorText', 'buildMismatchText', 'balanceUpdatedText',
 ]) {
   assert.equal(plugin[gone], undefined, `${gone} is not part of the bundle's surface`)
 }
 
 console.log(
-  'balance test ok (route + backoff + jitter + store success/failure/stale + acquire/release'
-  + ' + low-balance + display states + build stamp)',
+  'balance test ok (route + backoff + jitter + store success/failure/stale + 5s freshness'
+  + ' + acquire/release + frozen badge/tone/source tables + build stamp)',
 )

@@ -21,6 +21,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // packages/balance/src/client.tsx
 var client_exports = {};
 __export(client_exports, {
+  ACCOUNT_CODES: () => ACCOUNT_CODES,
   BALANCE_PATH: () => BALANCE_PATH,
   BUILD_STAMP: () => BUILD_STAMP,
   BalanceIndicator: () => BalanceIndicator,
@@ -29,16 +30,18 @@ __export(client_exports, {
   OFFICIAL_MODELS: () => OFFICIAL_MODELS,
   PRICING_SOURCE_URL: () => PRICING_SOURCE_URL,
   PRICING_UPDATED_AT: () => PRICING_UPDATED_AT,
+  accountClientMetadata: () => accountClientMetadata,
   activeRevision: () => activeRevision,
   addDecimalStrings: () => addDecimalStrings,
   apply: () => apply,
   badgeBalanceText: () => badgeBalanceText,
-  balance: () => balance,
   balanceTone: () => balanceTone,
   cacheHitRate: () => cacheHitRate,
   canonicalModelId: () => canonicalModelId,
   compositePerYiTokens: () => compositePerYiTokens,
   costYuan: () => costYuan,
+  createAccountTransport: () => createAccountTransport,
+  createApikeyTransport: () => createApikeyTransport,
   createBalanceStore: () => createBalanceStore,
   formatBeijingDateTime: () => formatBeijingDateTime,
   formatCompactTokens: () => formatCompactTokens,
@@ -55,7 +58,10 @@ __export(client_exports, {
   lookupPricing: () => lookupPricing,
   nextPollDelayMs: () => nextPollDelayMs,
   nextRevision: () => nextRevision,
+  probeAccountRemote: () => probeAccountRemote,
   rateAt: () => rateAt,
+  resolveMode: () => resolveMode,
+  sourceBadgeText: () => sourceBadgeText,
   tierLabel: () => tierLabel,
   totalTokens: () => totalTokens
 });
@@ -249,62 +255,353 @@ function tierOf(date) {
   return isPeakMoment(date) ? "peak" : "offPeak";
 }
 
-// packages/balance/src/client/balance.ts
-var BALANCE_PATH = "/api/liangwengu.balance";
-var BUILD_STAMP = "ef8cc205";
-var DEFAULT_INTERVAL_MS = 5e3;
-var DEFAULT_LOW_BALANCE_THRESHOLD = 10;
+// packages/core/src/snapshot.ts
+var DECIMAL = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
+var ZERO = { sign: 0, int: "", frac: "" };
+function parseDecimal(text) {
+  const match = DECIMAL.exec(text.trim());
+  if (match === null) return null;
+  const [, signText, intText = "", fracText = "", expText = "0"] = match;
+  if (intText === "" && fracText === "") return null;
+  const digits = `${intText}${fracText}`;
+  const pointAt = intText.length + Number(expText);
+  let int;
+  let frac;
+  if (pointAt <= 0) {
+    int = "";
+    frac = `${"0".repeat(-pointAt)}${digits}`;
+  } else if (pointAt >= digits.length) {
+    int = `${digits}${"0".repeat(pointAt - digits.length)}`;
+    frac = "";
+  } else {
+    int = digits.slice(0, pointAt);
+    frac = digits.slice(pointAt);
+  }
+  int = int.replace(/^0+/, "");
+  frac = frac.replace(/0+$/, "");
+  if (int === "" && frac === "") return ZERO;
+  return { sign: signText === "-" ? -1 : 1, int, frac };
+}
+function scaledMagnitude(decimal, scale) {
+  return BigInt(`${decimal.int}${decimal.frac.padEnd(scale, "0")}` || "0");
+}
+function scaledValue(decimal, scale) {
+  const magnitude = scaledMagnitude(decimal, scale);
+  return decimal.sign < 0 ? -magnitude : magnitude;
+}
+function render(sign, magnitude, scale) {
+  if (magnitude === 0n) return "0";
+  const digits = magnitude.toString().padStart(scale + 1, "0");
+  const int = scale === 0 ? digits : digits.slice(0, -scale);
+  const frac = scale === 0 ? "" : digits.slice(-scale).replace(/0+$/, "");
+  return `${sign < 0 ? "-" : ""}${int}${frac === "" ? "" : `.${frac}`}`;
+}
+function addDecimalStrings(a, b) {
+  const left = parseDecimal(a);
+  const right = parseDecimal(b);
+  if (left === null) throw new TypeError(`not a decimal: ${a}`);
+  if (right === null) throw new TypeError(`not a decimal: ${b}`);
+  const scale = Math.max(left.frac.length, right.frac.length);
+  const sum = scaledValue(left, scale) + scaledValue(right, scale);
+  const sign = sum < 0n ? -1 : sum > 0n ? 1 : 0;
+  return render(sign, sum < 0n ? -sum : sum, scale);
+}
+function isPositiveDecimal(text) {
+  const parsed = parseDecimal(text);
+  if (parsed === null) throw new TypeError(`not a decimal: ${text}`);
+  return parsed.sign === 1;
+}
+function compareDecimalStrings(a, b) {
+  const left = parseDecimal(a);
+  const right = parseDecimal(b);
+  if (left === null) throw new TypeError(`not a decimal: ${a}`);
+  if (right === null) throw new TypeError(`not a decimal: ${b}`);
+  const scale = Math.max(left.frac.length, right.frac.length);
+  const aValue = scaledValue(left, scale);
+  const bValue = scaledValue(right, scale);
+  return aValue === bValue ? 0 : aValue < bValue ? -1 : 1;
+}
+function mergeWallets(wallets) {
+  const totals = /* @__PURE__ */ new Map();
+  for (const wallet of wallets) {
+    const previous = totals.get(wallet.currency);
+    totals.set(
+      wallet.currency,
+      previous === void 0 ? addDecimalStrings(wallet.balance, "0") : addDecimalStrings(previous, wallet.balance)
+    );
+  }
+  return [...totals].map(([currency, total]) => ({ currency, total }));
+}
+function fromApiKeyBalance(raw, fetchedAt) {
+  return {
+    source: "apikey",
+    // Straight from the provider: `is_available` is their claim, not our arithmetic.
+    isAvailable: raw.isAvailable,
+    entries: raw.entries.map((entry) => ({ currency: entry.currency, total: entry.totalBalance })),
+    fetchedAt
+  };
+}
+function fromAccountDetail(detail, fetchedAt) {
+  if (!Array.isArray(detail.bonusWallets)) {
+    throw new TypeError("account balance payload is missing bonusWallets");
+  }
+  return {
+    source: "account",
+    // The service answered "ready"; zero totals are still a successful read.
+    isAvailable: true,
+    entries: mergeWallets([...detail.value, ...detail.bonusWallets]),
+    fetchedAt
+  };
+}
+function isBalanceLow(snapshot, threshold) {
+  if (!snapshot.isAvailable) return true;
+  const limit = String(threshold);
+  return snapshot.entries.some((entry) => compareDecimalStrings(entry.total, limit) < 0);
+}
+
+// packages/balance/src/client/account.ts
+var ACCOUNT_CODES = {
+  /** `ok: true` with `value: null` — not signed in. */
+  signedOut: "signed-out",
+  /** Any other failure from the account path, including `ok: false`. */
+  failed: "account-failed",
+  /** The namespace is absent; produced by the assembly layer, not here. */
+  remote: "remote-unavailable"
+};
+function failure(code, message) {
+  return message === void 0 ? { code } : { code, message };
+}
+function describe(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function accountClientMetadata(locale, version) {
+  if (typeof version !== "string" || version.trim().length === 0) {
+    throw new Error("this client build carries no DSH_CLIENT_VERSION");
+  }
+  return {
+    version,
+    locale,
+    timezoneOffsetSeconds: -(/* @__PURE__ */ new Date()).getTimezoneOffset() * 60
+  };
+}
+function probeAccountRemote(remote) {
+  try {
+    if (remote === null || typeof remote !== "object") return false;
+    const namespace = remote.account;
+    const service = namespace === void 0 || namespace === null ? remote : namespace;
+    if (service === null || typeof service !== "object") return false;
+    return typeof service.getBalance === "function";
+  } catch {
+    return false;
+  }
+}
+function createAccountTransport(deps) {
+  const clock = deps.now ?? (() => Date.now());
+  return {
+    source: "account",
+    async fetch(now) {
+      const at = typeof now === "number" ? now : clock();
+      let result;
+      try {
+        result = await deps.remote.getBalance(deps.metadata());
+      } catch (error) {
+        throw failure(ACCOUNT_CODES.failed, describe(error));
+      }
+      if (result === null || typeof result !== "object") {
+        throw failure(ACCOUNT_CODES.failed, "malformed account envelope");
+      }
+      if (result.ok === false) {
+        const error = result.error;
+        const code = typeof error?.code === "string" && error.code.length > 0 ? error.code : "account request failed";
+        const detail = typeof error?.message === "string" && error.message.length > 0 ? `${code}: ${error.message}` : code;
+        throw failure(ACCOUNT_CODES.failed, detail);
+      }
+      if (result.ok !== true) throw failure(ACCOUNT_CODES.failed, "malformed account envelope");
+      const value = result.value;
+      if (value === null) throw failure(ACCOUNT_CODES.signedOut, "not signed in");
+      if (typeof value !== "object") throw failure(ACCOUNT_CODES.failed, "malformed account payload");
+      if (value.status === "failed") throw failure(ACCOUNT_CODES.failed, "account balance unavailable");
+      if (value.status !== "ready") throw failure(ACCOUNT_CODES.failed, "malformed account payload");
+      try {
+        return fromAccountDetail(value, at);
+      } catch (error) {
+        throw failure("malformed", describe(error));
+      }
+    }
+  };
+}
+
+// packages/balance/src/client/mode.ts
+function resolveMode(cfg, account) {
+  if (cfg === "apikey") return { source: "apikey", reason: "explicit" };
+  if (cfg === "account") {
+    return account.available ? { source: "account", reason: "explicit" } : { source: "account", reason: "account-unavailable" };
+  }
+  if (!account.available) return { source: "apikey", reason: "account-unavailable" };
+  if (account.signedOut) return { source: "apikey", reason: "account-signed-out" };
+  if (account.failedCooldown) return { source: "apikey", reason: "account-failed" };
+  return { source: "account", reason: "explicit" };
+}
+
+// packages/core/src/format.ts
+var SYMBOLS = Object.freeze({ CNY: "\uFFE5", USD: "$" });
+var DECIMAL2 = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
+function parse(text) {
+  const match = DECIMAL2.exec(text.trim());
+  if (match === null) return null;
+  const [, signText, intText = "", fracText = "", expText = "0"] = match;
+  if (intText === "" && fracText === "") return null;
+  const digits = `${intText}${fracText}`;
+  const pointAt = intText.length + Number(expText);
+  let int;
+  let frac;
+  if (pointAt <= 0) {
+    int = "";
+    frac = `${"0".repeat(-pointAt)}${digits}`;
+  } else if (pointAt >= digits.length) {
+    int = `${digits}${"0".repeat(pointAt - digits.length)}`;
+    frac = "";
+  } else {
+    int = digits.slice(0, pointAt);
+    frac = digits.slice(pointAt);
+  }
+  int = int.replace(/^0+/, "");
+  frac = frac.replace(/0+$/, "");
+  if (int === "" && frac === "") return { sign: 0, int: "", frac: "" };
+  return { sign: signText === "-" ? -1 : 1, int, frac };
+}
+function group(digits) {
+  return digits.replace(/\B(?=(\d{3})+$)/g, ",");
+}
+function formatWalletAmount(total, currency) {
+  const parsed = parse(total);
+  if (parsed === null) return total;
+  const symbol = SYMBOLS[currency];
+  const negative = parsed.sign === -1;
+  const cents = BigInt(parsed.int || "0") * 100n + BigInt(parsed.frac.padEnd(2, "0").slice(0, 2) || "0");
+  const zeroValue = parsed.sign === 0;
+  const unsigned = (amount2) => symbol === void 0 ? `${currency} ${amount2}` : `${symbol}${amount2}`;
+  if (cents === 0n && !zeroValue) {
+    return negative ? `-${unsigned("0.00")}` : "<0.01";
+  }
+  const amount = `${group((cents / 100n).toString())}.${(cents % 100n).toString().padStart(2, "0")}`;
+  return negative ? `-${unsigned(amount)}` : unsigned(amount);
+}
+
+// packages/balance/src/client/view.ts
 var MAX_BACKOFF_TIER = 3;
+var JITTER_RATIO = 0.1;
 function nextPollDelayMs(failureCount, intervalMs) {
   if (failureCount < 1) return intervalMs;
   const tier = Math.min(failureCount, MAX_BACKOFF_TIER);
   return Math.max((tier + 1) * intervalMs, tier * 1e4);
 }
-var JITTER_RATIO = 0.1;
 function jitteredDelayMs(delayMs, random = Math.random) {
   const spread = Math.round(delayMs * JITTER_RATIO);
   if (spread === 0) return delayMs;
   return delayMs - spread + Math.round(random() * spread * 2);
 }
-async function callBalanceStatus() {
-  try {
-    const response = await fetch(BALANCE_PATH, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{}"
-    });
-    if (response.status === 404) {
-      return { ok: false, error: { code: "host-missing", message: `HTTP ${response.status}` } };
-    }
-    if (!response.ok) {
-      return { ok: false, error: { code: "transport", message: `HTTP ${response.status}` } };
-    }
-    const body = await response.json();
-    if (body !== null && typeof body === "object" && typeof body.ok === "boolean") return body;
-    return { ok: false, error: { code: "transport", message: "malformed status response" } };
-  } catch (error) {
-    return { ok: false, error: { code: "transport", message: String(error) } };
+function failureText(code) {
+  switch (code) {
+    case "unauthorized":
+      return "\u5BC6\u94A5\u65E0\u6548";
+    case "no-key":
+      return "\u672A\u914D\u7F6E\u5BC6\u94A5";
+    case "signed-out":
+      return "\u672A\u767B\u5F55";
+    default:
+      return "\u67E5\u8BE2\u5931\u8D25";
   }
 }
-function createBalanceStore(callStatus = callBalanceStatus) {
+function badgeBalanceText(state) {
+  if (state.loading) return "\u67E5\u8BE2\u4E2D\u2026";
+  const entries = state.entries;
+  if (entries === void 0) {
+    if (state.failureCount > 0 && state.lastError !== void 0) return failureText(state.lastError.code);
+    return "\u2014";
+  }
+  if (state.isAvailable === false) return "\u4F59\u989D\u4E0D\u53EF\u7528";
+  if (entries.length === 0) return "\u65E0\u4F59\u989D\u8BB0\u5F55";
+  return entries.map((entry) => formatWalletAmount(entry.total, entry.currency)).join(" \xB7 ");
+}
+function balanceTone(state) {
+  const entries = state.entries;
+  if (entries === void 0 || entries.length === 0) return "none";
+  const snapshot = {
+    source: state.source ?? "apikey",
+    isAvailable: state.isAvailable ?? true,
+    entries,
+    fetchedAt: state.fetchedAt ?? 0
+  };
+  if (isBalanceLow(snapshot, state.lowBalanceThreshold)) return "low";
+  if (state.failureCount > 0) return "stale";
+  return "ok";
+}
+function sourceBadgeText(state) {
+  if (state.source === "account") return "\u8D26\u53F7";
+  if (state.source === "apikey") return "API key";
+  return "\u672A\u542F\u7528";
+}
+
+// packages/balance/src/client/store.ts
+var DEFAULT_CONFIG = {
+  mode: "auto",
+  intervalMs: 5e3,
+  accountIntervalMs: 6e4,
+  accountRetryMs: 6e5,
+  lowBalanceThreshold: 10
+};
+var ACCOUNT_COOLDOWN_MS = 6e4;
+var FRESH_WINDOW_MS = 5e3;
+function isFailure(error) {
+  return typeof error === "object" && error !== null && typeof error.code === "string";
+}
+function createBalanceStore(opts) {
+  const now = opts.now ?? (() => Date.now());
+  const random = opts.random ?? Math.random;
+  const accountAvailable = opts.account !== null;
+  let config = { ...DEFAULT_CONFIG, ...opts.config };
+  const intervalFor = (source) => source === "account" ? config.accountIntervalMs : config.intervalMs;
   let state = {
+    source: null,
+    mode: config.mode,
+    reason: resolveMode(config.mode, { available: accountAvailable, signedOut: false, failedCooldown: false }).reason,
     entries: void 0,
     isAvailable: void 0,
     fetchedAt: void 0,
     loading: false,
     failureCount: 0,
     lastError: void 0,
-    pollIntervalMs: DEFAULT_INTERVAL_MS,
-    lowBalanceThreshold: DEFAULT_LOW_BALANCE_THRESHOLD
+    signedOut: false,
+    accountAvailable,
+    accountCheckedAt: void 0,
+    intervalMs: config.intervalMs,
+    lowBalanceThreshold: config.lowBalanceThreshold,
+    configReady: false
   };
   let refs = 0;
   let running = false;
   let inFlight = false;
   let timer;
+  let configReady = false;
+  let accountFailureStreak = 0;
+  let cooldownUntil;
+  let retryAt;
   const listeners = /* @__PURE__ */ new Set();
   const publish = (next) => {
     state = next;
     for (const listener of listeners) listener();
+  };
+  const emit = (patch, effective, reason) => {
+    publish({
+      ...state,
+      ...patch,
+      mode: config.mode,
+      reason: reason ?? state.reason,
+      intervalMs: intervalFor(effective),
+      lowBalanceThreshold: config.lowBalanceThreshold,
+      configReady
+    });
   };
   const clearTimer = () => {
     if (timer !== void 0) {
@@ -312,53 +609,141 @@ function createBalanceStore(callStatus = callBalanceStatus) {
       timer = void 0;
     }
   };
-  const arm = () => {
-    clearTimer();
-    if (!running) return;
-    const delay = jitteredDelayMs(nextPollDelayMs(state.failureCount, state.pollIntervalMs));
-    timer = setTimeout(() => {
-      void poll().then(arm);
-    }, delay);
+  const coolingDown = (at) => cooldownUntil !== void 0 && at < cooldownUntil;
+  const signOutPending = (at) => state.signedOut && state.accountCheckedAt !== void 0 && at - state.accountCheckedAt < config.accountRetryMs;
+  const succeed = (snapshot, reason, at) => {
+    if (snapshot.source === "account") {
+      accountFailureStreak = 0;
+      cooldownUntil = void 0;
+    }
+    emit({
+      source: snapshot.source,
+      entries: snapshot.entries,
+      isAvailable: snapshot.isAvailable,
+      fetchedAt: snapshot.fetchedAt ?? at,
+      loading: false,
+      failureCount: 0,
+      lastError: void 0,
+      // A successful account read is the only proof that the sign-out is over.
+      signedOut: snapshot.source === "account" ? false : state.signedOut,
+      accountCheckedAt: snapshot.source === "account" ? at : state.accountCheckedAt
+    }, snapshot.source, reason);
   };
-  const poll = async () => {
+  const fail = (failure3, effective, reason, at) => {
+    let signedOut = state.signedOut;
+    if (effective === "account" && failure3.code === ACCOUNT_CODES.signedOut) {
+      signedOut = true;
+      accountFailureStreak = 0;
+    } else if (effective === "account" && failure3.code === ACCOUNT_CODES.failed) {
+      accountFailureStreak += 1;
+      if (accountFailureStreak >= 2) cooldownUntil = at + ACCOUNT_COOLDOWN_MS;
+    }
+    emit({
+      loading: false,
+      failureCount: state.failureCount + 1,
+      lastError: failure3,
+      signedOut
+    }, effective, reason);
+  };
+  const visit = async (freshCheck) => {
     if (inFlight) return;
     inFlight = true;
-    publish({ ...state, loading: true });
+    retryAt = void 0;
+    emit({ loading: true }, state.source);
+    let decision = resolveMode(config.mode, {
+      available: accountAvailable,
+      signedOut: signOutPending(now()),
+      failedCooldown: coolingDown(now())
+    });
     try {
-      const result = await callStatus();
-      if (result.ok && result.value !== void 0) {
-        publish({
-          entries: result.value.entries,
-          isAvailable: result.value.isAvailable,
-          fetchedAt: Date.now(),
-          loading: false,
-          failureCount: 0,
-          lastError: void 0,
-          pollIntervalMs: result.value.pollIntervalMs ?? state.pollIntervalMs,
-          lowBalanceThreshold: result.value.lowBalanceThreshold ?? state.lowBalanceThreshold
-        });
-      } else {
-        publish({
-          ...state,
-          loading: false,
-          failureCount: state.failureCount + 1,
-          lastError: result.error ?? { code: "api" }
-        });
+      let probed = null;
+      try {
+        probed = await opts.apikey.probeConfig();
+      } catch {
+        probed = null;
       }
+      if (probed !== null) {
+        config = {
+          mode: probed.mode,
+          intervalMs: probed.pollIntervalMs,
+          accountIntervalMs: probed.accountPollIntervalMs,
+          accountRetryMs: probed.accountRetryMs,
+          lowBalanceThreshold: probed.lowBalanceThreshold
+        };
+        configReady = true;
+      }
+      const at = now();
+      if (cooldownUntil !== void 0 && at >= cooldownUntil) {
+        cooldownUntil = void 0;
+        accountFailureStreak = 0;
+      }
+      const pendingSignOut = signOutPending(at);
+      decision = resolveMode(config.mode, {
+        available: accountAvailable,
+        signedOut: pendingSignOut,
+        failedCooldown: coolingDown(at)
+      });
+      const effective = decision.source;
+      const reason = decision.reason;
+      if (effective === "account" && (pendingSignOut || coolingDown(at))) {
+        const until = pendingSignOut ? (state.accountCheckedAt ?? at) + config.accountRetryMs : cooldownUntil ?? at;
+        retryAt = Math.max(0, until - at);
+        emit({ loading: false }, state.source, reason);
+        return;
+      }
+      if (freshCheck && state.fetchedAt !== void 0 && Math.abs(at - state.fetchedAt) < FRESH_WINDOW_MS) {
+        emit({ loading: false }, effective, reason);
+        return;
+      }
+      const transport = effective === "account" ? opts.account : opts.apikey;
+      if (transport === null) {
+        fail(
+          { code: ACCOUNT_CODES.remote, message: "\u5BBF\u4E3B\u672A\u63D0\u4F9B\u8D26\u53F7\u670D\u52A1" },
+          effective,
+          reason,
+          at
+        );
+        return;
+      }
+      if (effective === "account") {
+        state = { ...state, accountCheckedAt: at };
+      }
+      const snapshot = await transport.fetch(at);
+      succeed(snapshot, reason, at);
     } catch (error) {
-      publish({ ...state, loading: false, failureCount: state.failureCount + 1, lastError: { code: "internal", message: String(error) } });
+      fail(
+        isFailure(error) ? error : { code: "api", message: String(error) },
+        decision.source,
+        decision.reason,
+        now()
+      );
     } finally {
       inFlight = false;
     }
   };
+  const arm = () => {
+    clearTimer();
+    if (!running) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    const base = retryAt ?? nextPollDelayMs(state.failureCount, state.intervalMs);
+    retryAt = void 0;
+    timer = setTimeout(() => {
+      void visit(false).then(arm);
+    }, jitteredDelayMs(base, random));
+  };
   const onVisibility = () => {
-    if (document.hidden) clearTimer();
-    else if (running) void poll().then(arm);
+    if (typeof document === "undefined") return;
+    if (document.hidden) {
+      clearTimer();
+      return;
+    }
+    if (!running) return;
+    void visit(false).then(arm);
   };
   const start = () => {
     running = true;
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
-    void poll().then(arm);
+    void visit(true).then(arm);
   };
   const stop = () => {
     running = false;
@@ -386,43 +771,105 @@ function createBalanceStore(callStatus = callBalanceStatus) {
     }
   };
 }
-var balance = createBalanceStore();
-function currencySign(currency) {
-  switch (currency) {
-    case "CNY":
-      return "\uFFE5";
-    case "USD":
-      return "$";
-    default:
-      return `${currency} `;
+
+// packages/balance/src/client/wire.ts
+var BALANCE_PATH = "/api/liangwengu-balance.balance";
+var HOST_MISSING = "host-missing";
+var TRANSPORT = "transport";
+var MALFORMED = "malformed";
+var MIN_INTERVAL_MS = 1e3;
+var MAX_INTERVAL_MS = 36e5;
+var MIN_ACCOUNT_INTERVAL_MS = 15e3;
+var MIN_ACCOUNT_RETRY_MS = 6e4;
+function failure2(code, message) {
+  return message === void 0 ? { code } : { code, message };
+}
+var HOST_MISSING_MESSAGE = "HTTP 404 \u2014 \u672A\u627E\u5230\u5BBF\u4E3B\u8DEF\u7531\uFF0C\u91CD\u542F dsh web \u540E\u751F\u6548";
+function fromPostRejection(error) {
+  const status = error?.status;
+  if (status === 404) return failure2(HOST_MISSING, HOST_MISSING_MESSAGE);
+  if (typeof status === "number") return failure2(TRANSPORT, `HTTP ${status}`);
+  return failure2(TRANSPORT, String(error));
+}
+async function send(deps, body) {
+  let raw;
+  try {
+    raw = await deps.post(BALANCE_PATH, body);
+  } catch (error) {
+    throw fromPostRejection(error);
   }
-}
-function formatBalanceEntries(entries) {
-  return entries.map((entry) => `${currencySign(entry.currency)}${entry.totalBalance}`).join(" \xB7 ");
-}
-function isEntryLow(entry, threshold) {
-  const amount = Number(entry.totalBalance);
-  return Number.isFinite(amount) && amount < threshold;
-}
-function stateIsLow(state) {
-  if (state.isAvailable === false) return true;
-  return (state.entries ?? []).some((entry) => isEntryLow(entry, state.lowBalanceThreshold));
-}
-function balanceTone(state) {
-  const hasData = state.entries !== void 0 && state.entries.length > 0;
-  if (hasData && stateIsLow(state)) return "low";
-  if (hasData) return state.failureCount > 0 ? "stale" : "ok";
-  return "none";
-}
-function badgeBalanceText(state) {
-  const entries = state.entries;
-  if (entries !== void 0 && entries.length > 0) {
-    return `${formatBalanceEntries(entries)}${balanceTone(state) === "ok" ? "" : " \u26A0"}`;
+  if (raw === null || typeof raw !== "object" || typeof raw.ok !== "boolean") {
+    throw failure2(TRANSPORT, "malformed route response");
   }
-  if (state.failureCount > 0) {
-    return state.lastError?.code === "no-key" ? "\u672A\u914D\u7F6E\u5BC6\u94A5" : "\u67E5\u8BE2\u5931\u8D25";
+  return raw;
+}
+function numberWithin(value, minimum, maximum) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.min(maximum, Math.max(minimum, value));
+}
+function readConfig(raw) {
+  if (raw === null || typeof raw !== "object") return null;
+  const config = raw;
+  const mode = config.mode;
+  if (mode !== "auto" && mode !== "account" && mode !== "apikey") return null;
+  const pollIntervalMs = numberWithin(config.pollIntervalMs, MIN_INTERVAL_MS, MAX_INTERVAL_MS);
+  const accountPollIntervalMs = numberWithin(
+    config.accountPollIntervalMs,
+    MIN_ACCOUNT_INTERVAL_MS,
+    MAX_INTERVAL_MS
+  );
+  const accountRetryMs = numberWithin(config.accountRetryMs, MIN_ACCOUNT_RETRY_MS, MAX_INTERVAL_MS);
+  const threshold = config.lowBalanceThreshold;
+  if (pollIntervalMs === null || accountPollIntervalMs === null || accountRetryMs === null) return null;
+  if (typeof threshold !== "number" || !Number.isFinite(threshold) || threshold < 0) return null;
+  return {
+    mode,
+    pollIntervalMs,
+    accountPollIntervalMs,
+    accountRetryMs,
+    lowBalanceThreshold: threshold
+  };
+}
+function snapshotOf(raw, now) {
+  if (raw === null || typeof raw !== "object") throw failure2(MALFORMED, "route response carries no value");
+  const value = raw;
+  if (!Array.isArray(value.entries)) throw failure2(MALFORMED, "route response entries are malformed");
+  if (typeof value.isAvailable !== "boolean") throw failure2(MALFORMED, "route response isAvailable is malformed");
+  const entries = [];
+  for (const candidate of value.entries) {
+    const entry = candidate;
+    if (entry === null || typeof entry !== "object") throw failure2(MALFORMED, "route response entries are malformed");
+    if (typeof entry.currency !== "string" || typeof entry.total !== "string") {
+      throw failure2(MALFORMED, "route response entries are malformed");
+    }
+    entries.push({ currency: entry.currency, total: entry.total });
   }
-  return state.loading ? "\u67E5\u8BE2\u4E2D\u2026" : "\u2014";
+  return { source: "apikey", isAvailable: value.isAvailable, entries, fetchedAt: now };
+}
+function createApikeyTransport(deps) {
+  return {
+    source: "apikey",
+    async fetch(now) {
+      const envelope = await send(deps, {});
+      if (!envelope.ok) {
+        const error = envelope.error;
+        if (error === void 0 || typeof error.code !== "string" || error.code.length === 0) {
+          throw failure2(TRANSPORT, "route response carries no failure code");
+        }
+        throw failure2(error.code, error.message);
+      }
+      return snapshotOf(envelope.value, now);
+    },
+    async probeConfig() {
+      try {
+        const envelope = await send(deps, { probe: true });
+        if (!envelope.ok) return null;
+        return readConfig(envelope.config);
+      } catch {
+        return null;
+      }
+    }
+  };
 }
 
 // packages/core/src/CompositeSection.tsx
@@ -750,167 +1197,32 @@ var STYLE = `
   }
 `;
 
-// packages/core/src/snapshot.ts
-var DECIMAL = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
-var ZERO = { sign: 0, int: "", frac: "" };
-function parseDecimal(text) {
-  const match = DECIMAL.exec(text.trim());
-  if (match === null) return null;
-  const [, signText, intText = "", fracText = "", expText = "0"] = match;
-  if (intText === "" && fracText === "") return null;
-  const digits = `${intText}${fracText}`;
-  const pointAt = intText.length + Number(expText);
-  let int;
-  let frac;
-  if (pointAt <= 0) {
-    int = "";
-    frac = `${"0".repeat(-pointAt)}${digits}`;
-  } else if (pointAt >= digits.length) {
-    int = `${digits}${"0".repeat(pointAt - digits.length)}`;
-    frac = "";
-  } else {
-    int = digits.slice(0, pointAt);
-    frac = digits.slice(pointAt);
-  }
-  int = int.replace(/^0+/, "");
-  frac = frac.replace(/0+$/, "");
-  if (int === "" && frac === "") return ZERO;
-  return { sign: signText === "-" ? -1 : 1, int, frac };
-}
-function scaledMagnitude(decimal, scale) {
-  return BigInt(`${decimal.int}${decimal.frac.padEnd(scale, "0")}` || "0");
-}
-function scaledValue(decimal, scale) {
-  const magnitude = scaledMagnitude(decimal, scale);
-  return decimal.sign < 0 ? -magnitude : magnitude;
-}
-function render(sign, magnitude, scale) {
-  if (magnitude === 0n) return "0";
-  const digits = magnitude.toString().padStart(scale + 1, "0");
-  const int = scale === 0 ? digits : digits.slice(0, -scale);
-  const frac = scale === 0 ? "" : digits.slice(-scale).replace(/0+$/, "");
-  return `${sign < 0 ? "-" : ""}${int}${frac === "" ? "" : `.${frac}`}`;
-}
-function addDecimalStrings(a, b) {
-  const left = parseDecimal(a);
-  const right = parseDecimal(b);
-  if (left === null) throw new TypeError(`not a decimal: ${a}`);
-  if (right === null) throw new TypeError(`not a decimal: ${b}`);
-  const scale = Math.max(left.frac.length, right.frac.length);
-  const sum = scaledValue(left, scale) + scaledValue(right, scale);
-  const sign = sum < 0n ? -1 : sum > 0n ? 1 : 0;
-  return render(sign, sum < 0n ? -sum : sum, scale);
-}
-function isPositiveDecimal(text) {
-  const parsed = parseDecimal(text);
-  if (parsed === null) throw new TypeError(`not a decimal: ${text}`);
-  return parsed.sign === 1;
-}
-function compareDecimalStrings(a, b) {
-  const left = parseDecimal(a);
-  const right = parseDecimal(b);
-  if (left === null) throw new TypeError(`not a decimal: ${a}`);
-  if (right === null) throw new TypeError(`not a decimal: ${b}`);
-  const scale = Math.max(left.frac.length, right.frac.length);
-  const aValue = scaledValue(left, scale);
-  const bValue = scaledValue(right, scale);
-  return aValue === bValue ? 0 : aValue < bValue ? -1 : 1;
-}
-function mergeWallets(wallets) {
-  const totals = /* @__PURE__ */ new Map();
-  for (const wallet of wallets) {
-    const previous = totals.get(wallet.currency);
-    totals.set(
-      wallet.currency,
-      previous === void 0 ? addDecimalStrings(wallet.balance, "0") : addDecimalStrings(previous, wallet.balance)
-    );
-  }
-  return [...totals].map(([currency, total]) => ({ currency, total }));
-}
-function fromApiKeyBalance(raw, fetchedAt) {
-  return {
-    source: "apikey",
-    // Straight from the provider: `is_available` is their claim, not our arithmetic.
-    isAvailable: raw.isAvailable,
-    entries: raw.entries.map((entry) => ({ currency: entry.currency, total: entry.totalBalance })),
-    fetchedAt
-  };
-}
-function fromAccountDetail(detail, fetchedAt) {
-  if (!Array.isArray(detail.bonusWallets)) {
-    throw new TypeError("account balance payload is missing bonusWallets");
-  }
-  return {
-    source: "account",
-    // The service answered "ready"; zero totals are still a successful read.
-    isAvailable: true,
-    entries: mergeWallets([...detail.value, ...detail.bonusWallets]),
-    fetchedAt
-  };
-}
-function isBalanceLow(snapshot, threshold) {
-  if (!snapshot.isAvailable) return true;
-  const limit = String(threshold);
-  return snapshot.entries.some((entry) => compareDecimalStrings(entry.total, limit) < 0);
-}
-
-// packages/core/src/format.ts
-var SYMBOLS = Object.freeze({ CNY: "\uFFE5", USD: "$" });
-var DECIMAL2 = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
-function parse(text) {
-  const match = DECIMAL2.exec(text.trim());
-  if (match === null) return null;
-  const [, signText, intText = "", fracText = "", expText = "0"] = match;
-  if (intText === "" && fracText === "") return null;
-  const digits = `${intText}${fracText}`;
-  const pointAt = intText.length + Number(expText);
-  let int;
-  let frac;
-  if (pointAt <= 0) {
-    int = "";
-    frac = `${"0".repeat(-pointAt)}${digits}`;
-  } else if (pointAt >= digits.length) {
-    int = `${digits}${"0".repeat(pointAt - digits.length)}`;
-    frac = "";
-  } else {
-    int = digits.slice(0, pointAt);
-    frac = digits.slice(pointAt);
-  }
-  int = int.replace(/^0+/, "");
-  frac = frac.replace(/0+$/, "");
-  if (int === "" && frac === "") return { sign: 0, int: "", frac: "" };
-  return { sign: signText === "-" ? -1 : 1, int, frac };
-}
-function group(digits) {
-  return digits.replace(/\B(?=(\d{3})+$)/g, ",");
-}
-function formatWalletAmount(total, currency) {
-  const parsed = parse(total);
-  if (parsed === null) return total;
-  const symbol = SYMBOLS[currency];
-  const negative = parsed.sign === -1;
-  const cents = BigInt(parsed.int || "0") * 100n + BigInt(parsed.frac.padEnd(2, "0").slice(0, 2) || "0");
-  const zeroValue = parsed.sign === 0;
-  const unsigned = (amount2) => symbol === void 0 ? `${currency} ${amount2}` : `${symbol}${amount2}`;
-  if (cents === 0n && !zeroValue) {
-    return negative ? `-${unsigned("0.00")}` : "<0.01";
-  }
-  const amount = `${group((cents / 100n).toString())}.${(cents % 100n).toString().padStart(2, "0")}`;
-  return negative ? `-${unsigned(amount)}` : unsigned(amount);
-}
-
 // packages/balance/src/client.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
+var BUILD_STAMP = "3a5f3b72";
+async function post(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body ?? {})
+  });
+  if (!response.ok) {
+    throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
+  }
+  return await response.json();
+}
+var store = createBalanceStore({ apikey: createApikeyTransport({ post }), account: null });
 function BalanceIndicator({ useProjection }) {
   const [open, setOpen] = (0, import_react3.useState)(false);
   const anchorRef = (0, import_react3.useRef)(null);
-  const [balanceState, setBalanceState] = (0, import_react3.useState)(() => balance.getSnapshot());
+  const [balanceState, setBalanceState] = (0, import_react3.useState)(() => store.getSnapshot());
   (0, import_react3.useEffect)(() => {
-    setBalanceState(balance.getSnapshot());
-    const unsubscribe = balance.subscribe(() => {
-      setBalanceState(balance.getSnapshot());
+    const active = store;
+    setBalanceState(active.getSnapshot());
+    const unsubscribe = active.subscribe(() => {
+      setBalanceState(active.getSnapshot());
     });
-    const release = balance.acquire();
+    const release = active.acquire();
     return () => {
       unsubscribe();
       release();
@@ -937,13 +1249,17 @@ function BalanceIndicator({ useProjection }) {
         className: "dsh-liangwengu",
         "aria-haspopup": "dialog",
         "aria-expanded": open,
-        "aria-label": `\u4F59\u989D ${badgeBalanceText(balanceState)}\uFF0C\u67E5\u770B\u672C\u4F1A\u8BDD\u7EFC\u5408\u5355\u4EF7`,
+        "aria-label": `\u4F59\u989D ${badgeBalanceText(balanceState)} \xB7 ${sourceBadgeText(balanceState)}\uFF0C\u67E5\u770B\u672C\u4F1A\u8BDD\u7EFC\u5408\u5355\u4EF7`,
         onClick: () => {
           setOpen((current) => !current);
         },
         children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-lwgu-balance", "data-tone": balanceTone(balanceState), children: [
           "\u4F59\u989D ",
-          badgeBalanceText(balanceState)
+          badgeBalanceText(balanceState),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-lwgu-sep", children: [
+            " \xB7 ",
+            sourceBadgeText(balanceState)
+          ] })
         ] })
       }
     ),
@@ -970,6 +1286,18 @@ function BalanceIndicator({ useProjection }) {
 }
 var inject = ["slots"];
 function apply(ctx) {
+  const services = ctx;
+  const remote = services.remote;
+  const namespace = remote?.account ?? remote;
+  const account = probeAccountRemote(remote) && namespace !== void 0 ? createAccountTransport({
+    remote: namespace,
+    // Allowed to throw: the transport wraps it into `account-failed`.
+    metadata: () => accountClientMetadata(
+      services.locale.getSnapshot().active,
+      "0.2.2-rc.5"
+    )
+  }) : null;
+  store = createBalanceStore({ apikey: createApikeyTransport({ post }), account });
   ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register({
     name: "conversation.session.header.utilities",
     id: "\u6881\u6587\u8C37\xB7\u4F59\u989D",

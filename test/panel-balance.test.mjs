@@ -73,25 +73,33 @@ const plugin = registration.factory(loadExternals)
 const timeslotPlugin = timeslotRegistration.factory(loadExternals)
 
 // ── faked balance route ────────────────────────────────────────────────────
-// The badge POSTs the host's balance route on mount; answer it in-process so
-// the render assertions never depend on a live DSH host.
+// The badge POSTs the host's balance route on mount; answer both the config
+// probe and the query in-process so the render assertions never depend on a
+// live DSH host.
 const BALANCE_SNAPSHOT = {
+  source: 'apikey',
   isAvailable: true,
-  entries: [{
-    currency: 'CNY',
-    totalBalance: '110.00',
-    grantedBalance: '0.00',
-    toppedUpBalance: '110.00',
-  }],
+  entries: [{ currency: 'CNY', total: '110.00' }],
+  fetchedAt: 1,
+}
+const ROUTE_CONFIG = {
+  mode: 'auto',
   pollIntervalMs: 30_000,
+  accountPollIntervalMs: 60_000,
+  accountRetryMs: 600_000,
   lowBalanceThreshold: 10,
 }
 /** The answer the faked host gives next; the scenarios swap it. */
 let answer = { ok: true, value: BALANCE_SNAPSHOT }
 let balanceCalls = 0
-globalThis.fetch = async () => {
+globalThis.fetch = async (_path, init) => {
   balanceCalls += 1
-  return { ok: true, json: async () => ({ ...answer, build: plugin.BUILD_STAMP }) }
+  let body = {}
+  try { body = JSON.parse(init?.body ?? '{}') } catch { body = {} }
+  const envelope = body?.probe === true
+    ? { ok: true, build: plugin.BUILD_STAMP, config: ROUTE_CONFIG }
+    : { ...answer, build: plugin.BUILD_STAMP, config: ROUTE_CONFIG }
+  return { ok: true, status: 200, json: async () => envelope }
 }
 
 // ── faked clock helper ─────────────────────────────────────────────────────
@@ -226,18 +234,18 @@ try {
   assert.equal(button.getAttribute('aria-expanded'), 'false')
   assert.ok(document.querySelector('.dsh-lwgu-panel') === null, 'menu starts closed')
 
-  // One line, one fact: the amount. The time-slot capsule owns the label and
-  // the countdown, so neither may appear here.
+  // One line, one fact: the amount plus the path that produced it. The
+  // time-slot capsule owns the label and the countdown, so neither may appear.
   await waitFor(
     () => button.textContent.includes('余额 ￥110.00'),
     'the polled balance to reach the badge',
   )
   assert.ok(balanceCalls > 0, 'mounting the badge starts the balance poll')
-  assert.equal(button.textContent, '余额 ￥110.00', 'the badge reads as one line: the balance')
+  assert.equal(button.textContent, '余额 ￥110.00 · API key', 'the badge reads as one line: balance and source')
   assert.equal(
     button.getAttribute('aria-label'),
-    '余额 ￥110.00，查看本会话综合单价',
-    'the badge names the amount and what the panel adds',
+    '余额 ￥110.00 · API key，查看本会话综合单价',
+    'the badge names the amount, the path, and what the panel adds',
   )
   const segment = container.querySelector('.dsh-lwgu-balance')
   assert.equal(segment.getAttribute('data-tone'), 'ok', 'a live amount is toned ok')
@@ -330,17 +338,17 @@ try {
     ok: true,
     value: {
       ...BALANCE_SNAPSHOT,
-      entries: [{ currency: 'CNY', totalBalance: '3.20', grantedBalance: '3.20', toppedUpBalance: '0.00' }],
+      entries: [{ currency: 'CNY', total: '3.20' }],
     },
   }
   const callsBeforePoll = balanceCalls
   await pollAgain()
-  await waitFor(() => button.textContent === '余额 ￥3.20 ⚠', 'the new amount to reach the badge')
+  await waitFor(() => button.textContent === '余额 ￥3.20 · API key', 'the new amount to reach the badge')
   assert.ok(balanceCalls > callsBeforePoll, 'the extra poll hits the route again')
   assert.equal(
     button.getAttribute('aria-label'),
-    '余额 ￥3.20 ⚠，查看本会话综合单价',
-    'the accessible name follows the amount, warning mark included',
+    '余额 ￥3.20 · API key，查看本会话综合单价',
+    'the accessible name follows the amount, without a warning mark',
   )
   assert.equal(container.querySelector('.dsh-lwgu-balance').getAttribute('data-tone'), 'low', 'a low balance is toned low')
 
@@ -357,13 +365,16 @@ try {
   // amount but marks it stale instead of blanking the badge.
   answer = { ok: true, value: BALANCE_SNAPSHOT }
   await pollAgain()
-  await waitFor(() => button.textContent === '余额 ￥110.00', 'the restored amount to reach the badge')
+  await waitFor(() => button.textContent === '余额 ￥110.00 · API key', 'the restored amount to reach the badge')
   assert.equal(container.querySelector('.dsh-lwgu-balance').getAttribute('data-tone'), 'ok', 'a recovered poll is toned ok again')
 
   answer = { ok: false, error: { code: 'network', message: 'boom' } }
   await pollAgain()
-  await waitFor(() => button.textContent === '余额 ￥110.00 ⚠', 'the failure to flag the stale amount')
-  assert.equal(container.querySelector('.dsh-lwgu-balance').getAttribute('data-tone'), 'stale', 'a stale amount is toned stale')
+  assert.equal(button.textContent, '余额 ￥110.00 · API key', 'the stale amount stays on the badge')
+  await waitFor(
+    () => container.querySelector('.dsh-lwgu-balance').getAttribute('data-tone') === 'stale',
+    'the failure to flag the stale amount',
+  )
 
   // ── the slot entry this bundle registers ─────────────────────────────────
   assert.deepEqual(plugin.inject, ['slots'], 'the capsule injects only the slot registry')
@@ -376,12 +387,13 @@ try {
   assert.ok(component === plugin.BalanceIndicator, 'the entry mounts this bundle’s capsule')
 
   // ── the two bundles are independent artifacts ────────────────────────────
-  assert.equal(plugin.BALANCE_PATH, '/api/liangwengu.balance', 'the balance bundle owns the balance route')
-  assert.equal(typeof plugin.balance.acquire, 'function', 'the balance bundle carries the poller')
+  assert.equal(plugin.BALANCE_PATH, '/api/liangwengu-balance.balance', 'the balance bundle owns the balance route')
+  assert.equal(typeof plugin.createBalanceStore, 'function', 'the balance bundle carries the poller')
+  assert.equal(plugin.balance, undefined, 'the poller is an assembled store, not a module singleton export')
   assert.equal(timeslotPlugin.BALANCE_PATH, undefined, 'the time-slot bundle carries no balance route')
-  assert.equal(timeslotPlugin.balance, undefined, 'the time-slot bundle carries no poller')
+  assert.equal(timeslotPlugin.createBalanceStore, undefined, 'the time-slot bundle carries no poller')
   assert.equal(timeslotPlugin.BalanceIndicator, undefined, 'the time-slot bundle exports no balance capsule')
-  for (const marker of ['/api/liangwengu.balance', 'liangwengu-balance']) {
+  for (const marker of ['/api/liangwengu-balance.balance', 'liangwengu-balance']) {
     assert.ok(!timeslotSource.includes(marker), `the time-slot bundle does not embed ${marker}`)
   }
   // The announcement stays with the time-slot capsule; the balance half must not

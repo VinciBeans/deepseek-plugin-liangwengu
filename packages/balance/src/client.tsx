@@ -2,20 +2,24 @@
  * 梁文谷 — browser half.
  *
  * Renders a small badge at the top-right corner of the DeepSeek Harness Web
- * GUI as one line of status — the DeepSeek account balance polled through the
- * host half's `/api` route (「余额 ￥110.00」).
+ * GUI as one line of status — the DeepSeek account balance plus the path that
+ * produced it (「余额 ￥110.00 · API key」).
+ *
+ * The balance comes from one transport-agnostic polling store
+ * (`client/store.ts`): this module assembles the two transports — the plugin's
+ * own `/api` route (API-key path, key stays on the host) and the official
+ * `ctx.remote.account` namespace (account path) — and the display rules live in
+ * `client/view.ts`.
  *
  * Hovering the badge deepens its colours; clicking it opens a detail menu —
- * the same shape as DSH's own token-stat dialog — whose blocks are this
- * session's blended unit price in 元 per 亿 tokens and the account-balance
- * detail. Clicking anywhere outside the badge or the menu, or pressing Escape,
- * closes it.
+ * the same shape as DSH's own token-stat dialog — whose block is this session's
+ * blended unit price in 元 per 亿 tokens. Clicking anywhere outside the badge or
+ * the menu, or pressing Escape, closes it.
  *
  * This module owns the badge and the plugin body; the panel shell it opens
  * (placement, focus, dismissal) is shared in `packages/core/src/PanelShell.tsx`,
- * the price and blended-price math lives in `pricing.ts`, the balance poller and
- * its display rules in `balance.ts`, the two menu blocks in their own
- * components, and the stylesheet in `styles.ts`.
+ * the price and blended-price math lives in `pricing.ts`, the two menu blocks in
+ * their own components, and the stylesheet in `styles.ts`.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
@@ -39,10 +43,60 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/types'
 import type {} from '@deepseek-ai/dsh-agent/types'
 import { activeRevision, canonicalModelId, FALLBACK_MODEL_ID, OFFICIAL_MODELS, type OfficialModel } from '../../core/src/pricing'
 import { tierOf } from '../../core/src/time-slot'
-import { badgeBalanceText, balance, balanceTone } from './client/balance'
+import { accountClientMetadata, createAccountTransport, probeAccountRemote, type AccountRemoteLike } from './client/account'
+import { createBalanceStore, type BalanceState, type BalanceStore } from './client/store'
+import { badgeBalanceText, balanceTone, sourceBadgeText } from './client/view'
+import { createApikeyTransport, type RouteResponse } from './client/wire'
 import { CompositeSection } from '../../core/src/CompositeSection'
 import { PanelShell } from '../../core/src/PanelShell'
 import { STYLE } from '../../core/src/styles'
+
+/** Source-identity stamp of this browser bundle; see `src/stamp.d.ts`. */
+export const BUILD_STAMP: string = __LWGU_STAMP__
+
+/**
+ * Build-time define: the DSH version this client build reports to the official
+ * account service. Declared locally because the bundle carries no node types;
+ * `scripts/build.mjs` replaces the literal with the `--dsh-version` value.
+ */
+declare const process: { readonly env: { readonly DSH_CLIENT_VERSION?: string } }
+
+/** The client services this plugin reads; both are optional at runtime (D-14). */
+interface ClientServices {
+  readonly remote?: unknown
+  readonly locale?: { getSnapshot(): { readonly active: string } }
+}
+
+/**
+ * POST one balance-route request from the page.
+ *
+ * Resolves with the decoded envelope on a 2xx answer and rejects otherwise. A
+ * rejection carries `status` when the HTTP status is what failed, which is how
+ * `createApikeyTransport` tells an unregistered route (404) from any other
+ * transport failure.
+ * @param path - the route the bundle registered against the host.
+ * @param body - `{}` for a query, `{ probe: true }` for the config snapshot.
+ */
+async function post(path: string, body: unknown): Promise<RouteResponse> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  })
+  if (!response.ok) {
+    throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status })
+  }
+  return await response.json() as RouteResponse
+}
+
+/**
+ * The poller the capsule reads.
+ *
+ * Module-scoped so the badge and its panel share one schedule. `apply` swaps in
+ * the account-aware instance; the initial one only knows the host route, which
+ * keeps the capsule usable even if it is mounted without an `apply` call (tests).
+ */
+let store: BalanceStore = createBalanceStore({ apikey: createApikeyTransport({ post }), account: null })
 
 /** Slot-supplied props: the session projection read seat. */
 type IndicatorProps = PropsRuntime<'conversation.session.header.utilities'>
@@ -58,14 +112,16 @@ export function BalanceIndicator({ useProjection }: IndicatorProps) {
   const [open, setOpen] = useState(false)
   const anchorRef = useRef<HTMLDivElement | null>(null)
 
-  // Poll the account balance while this badge is mounted (reference-counted:
-  // the last unmounting consumer stops the timer), and re-render as each poll
-  // lands.
-  const [balanceState, setBalanceState] = useState(() => balance.getSnapshot())
+  // Poll while this badge is mounted (reference-counted: the last unmounting
+  // consumer stops the timer), and re-render as each poll lands.
+  const [balanceState, setBalanceState] = useState<BalanceState>(() => store.getSnapshot())
   useEffect(() => {
-    setBalanceState(balance.getSnapshot())
-    const unsubscribe = balance.subscribe(() => { setBalanceState(balance.getSnapshot()) })
-    const release = balance.acquire()
+    // One instance per effect run: the subscription and the release must belong
+    // to the same store even if `apply` replaced the module-scoped one.
+    const active = store
+    setBalanceState(active.getSnapshot())
+    const unsubscribe = active.subscribe(() => { setBalanceState(active.getSnapshot()) })
+    const release = active.acquire()
     return () => {
       unsubscribe()
       release()
@@ -96,11 +152,12 @@ export function BalanceIndicator({ useProjection }: IndicatorProps) {
         className="dsh-liangwengu"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`余额 ${badgeBalanceText(balanceState)}，查看本会话综合单价`}
+        aria-label={`余额 ${badgeBalanceText(balanceState)} · ${sourceBadgeText(balanceState)}，查看本会话综合单价`}
         onClick={() => { setOpen(current => !current) }}
       >
         <span className="dsh-lwgu-balance" data-tone={balanceTone(balanceState)}>
           余额 {badgeBalanceText(balanceState)}
+          <span className="dsh-lwgu-sep"> · {sourceBadgeText(balanceState)}</span>
         </span>
       </button>
       <PanelShell
@@ -147,17 +204,14 @@ export {
   totalTokens,
 } from '../../core/src/pricing'
 
-// Same for the balance poller and its display rules.
-export {
-  BALANCE_PATH,
-  BUILD_STAMP,
-  balance,
-  balanceTone,
-  badgeBalanceText,
-  createBalanceStore,
-  jitteredDelayMs,
-  nextPollDelayMs,
-} from './client/balance'
+// The balance contract: the route envelope, both transports, the pure mode
+// decision, the transport-agnostic store, and the display rules.
+export { BALANCE_PATH, createApikeyTransport } from './client/wire'
+export type { RouteResponse } from './client/wire'
+export { ACCOUNT_CODES, accountClientMetadata, createAccountTransport, probeAccountRemote } from './client/account'
+export { resolveMode } from './client/mode'
+export { createBalanceStore } from './client/store'
+export { badgeBalanceText, balanceTone, jitteredDelayMs, nextPollDelayMs, sourceBadgeText } from './client/view'
 
 // 双路径共用的快照模型、十进制算术与金额格式化（契约 §2.4/§2.8）。
 export {
@@ -174,13 +228,33 @@ export { formatWalletAmount } from '../../core/src/format'
 export const inject = ['slots']
 
 /**
- * Register the capsule into the session header's right-aligned utilities row,
- * before (left of) the export-session button. `order: -2` sorts ahead of the
- * button's default 0; being an in-flow list entry it never overlays or blocks
- * any page control.
+ * Assemble the account-aware store and register the capsule into the session
+ * header's right-aligned utilities row, before (left of) the export-session
+ * button. `order: -2` sorts ahead of the button's default 0.
+ *
+ * Assembly never throws: a missing namespace is the only degradation that
+ * disables the account path (`account: null`); a missing locale or client
+ * version is handled inside `createAccountTransport`, which reports
+ * `account-failed` for it (D-14).
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
+  const services = ctx as unknown as ClientServices
+  const remote = services.remote
+  const namespace = (remote as { readonly account?: AccountRemoteLike } | null | undefined)?.account
+    ?? (remote as AccountRemoteLike | undefined)
+  const account = probeAccountRemote(remote) && namespace !== undefined
+    ? createAccountTransport({
+        remote: namespace,
+        // Allowed to throw: the transport wraps it into `account-failed`.
+        metadata: () => accountClientMetadata(
+          services.locale!.getSnapshot().active,
+          process.env.DSH_CLIENT_VERSION,
+        ),
+      })
+    : null
+  store = createBalanceStore({ apikey: createApikeyTransport({ post }), account })
+
   ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
     name: 'conversation.session.header.utilities',
     id: '梁文谷·余额',

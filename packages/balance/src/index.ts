@@ -7,11 +7,15 @@
  *      detail menu.
  *
  * The channel is one exact Fetch route on Connection's shared `/api` carrier
- * (`POST /api/liangwengu.balance`). Connection applies the deployment's
- * Host/Origin fence and browser authentication before the handler runs, and
- * the plugin names its own path (rather than reusing the balance plugin's) so
- * both packages can stay installed at once — Connection rejects a duplicate
- * exact route.
+ * (`POST /api/liangwengu-balance.balance`). Connection applies the deployment's
+ * Host/Origin fence and browser authentication before the handler runs. The
+ * route always answers HTTP 200: a failure is a code in the body, not a status,
+ * so the browser half can tell "no key configured" from "route missing" (404).
+ *
+ * A `{ "probe": true }` body only answers the configuration snapshot, so the
+ * browser half can follow the host's knobs without spending an upstream query.
+ * Any other body is an apikey query, shared by every tab through a short
+ * coalescing window.
  *
  * The API key is resolved per request through DSH's credential seam (the same
  * chain the DeepSeek model adapter uses), so a key stored or rotated in the web
@@ -19,19 +23,23 @@
  * balance snapshot does. A profile without a Connection service (headless)
  * leaves the plugin inactive.
  */
-import {
-  BalanceError,
-  PUBLIC_BASE_URL,
-  fetchBalance,
-  type BalanceSnapshot,
-} from './host/balance-api'
+import { fromApiKeyBalance, type BalanceSnapshot } from '../../core/src/snapshot'
+import { BalanceError, PUBLIC_BASE_URL, fetchBalance } from './host/balance-api'
+
+export { PUBLIC_BASE_URL }
 
 export const inject = ['connection']
 
 /** Plugin entry config; every field is optional and has a default. */
 export interface PluginConfig {
-  /** Poll interval offered to the browser half, in ms (minimum 1000). */
+  /** Which balance path the browser half uses (default `auto`). */
+  mode?: 'auto' | 'account' | 'apikey'
+  /** Poll interval offered to the browser half, in ms (clamped to 1000–3600000). */
   intervalMs?: number
+  /** Account-path poll interval, in ms (clamped to 15000–3600000). */
+  accountIntervalMs?: number
+  /** Re-probe TTL after an account sign-out/failure, in ms (clamped to 60000–3600000). */
+  accountRetryMs?: number
   /** Per-currency amount below which the badge warns (default 10). */
   lowBalanceThreshold?: number
   /** Credential reference (environment-variable name); default `DEEPSEEK_API_KEY`. */
@@ -40,16 +48,27 @@ export interface PluginConfig {
   baseUrl?: string
 }
 
+/** What the browser half sees after defaults and clamping. */
+type ResolvedConfig = Required<PluginConfig>
+type WalletMode = NonNullable<PluginConfig['mode']>
+
+const DEFAULT_MODE: WalletMode = 'auto'
 const DEFAULT_INTERVAL_MS = 5_000
+const MIN_INTERVAL_MS = 1_000
+const MAX_INTERVAL_MS = 3_600_000
+const DEFAULT_ACCOUNT_INTERVAL_MS = 60_000
+const MIN_ACCOUNT_INTERVAL_MS = 15_000
+const DEFAULT_ACCOUNT_RETRY_MS = 600_000
+const MIN_ACCOUNT_RETRY_MS = 60_000
 const DEFAULT_LOW_BALANCE_THRESHOLD = 10
 const DEFAULT_API_KEY_ENV = 'DEEPSEEK_API_KEY'
 const DEFAULT_TIMEOUT_MS = 10_000
 
 /** Source-identity stamp of this host build; see `src/stamp.d.ts`. */
-const HOST_BUILD = __LWGU_STAMP__
+export const BUILD_STAMP: string = __LWGU_STAMP__
 
 /** This plugin's exact route below Connection's `/api` carrier. */
-const BALANCE_PATH = '/api/liangwengu.balance'
+export const BALANCE_PATH = '/api/liangwengu-balance.balance'
 
 /**
  * Window within which every browser tab shares one upstream query.
@@ -59,6 +78,10 @@ const BALANCE_PATH = '/api/liangwengu.balance'
  * for an amount that no tab needs fresher than this window.
  */
 const COALESCE_MS = 1_500
+
+/** Why an apikey query is refused while the row asks for the account path. */
+const DISABLED_MESSAGE =
+  'balance queries are disabled while mode is "account"; the browser half reads the account path directly'
 
 // ---------------------------------------------------------------------------
 // Minimal structural typings. The services below are seams the DSH install
@@ -100,23 +123,51 @@ interface HostCtx {
   readonly logger?: Logger
 }
 
-/** Effective config after defaults; also what the browser half polls for. */
-interface ResolvedConfig {
-  readonly intervalMs: number
-  readonly lowBalanceThreshold: number
-  readonly apiKeyEnv: string
-  readonly baseUrl: string
+/**
+ * One numeric knob: out-of-range and non-numbers fall back or clamp.
+ * @param value - raw config value.
+ * @param fallback - default when the value is absent or not a finite number.
+ * @param minimum - lower clamp (applied after presence is established).
+ * @param maximum - upper clamp.
+ */
+function pickNumber(value: unknown, fallback: number, minimum: number, maximum = Number.POSITIVE_INFINITY): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.min(maximum, Math.max(minimum, value))
 }
 
-/** Bad config cannot break the route: every field falls back to its default. */
-function resolveConfig(config: PluginConfig): ResolvedConfig {
-  const intervalMs = config.intervalMs
-  const threshold = config.lowBalanceThreshold
+/**
+ * Effective config: defaults, clamps, and the mode fallback.
+ *
+ * Bad config cannot break the route — every field falls back — and this is the
+ * one place the row's keys become effective values; the wire shape is mapped
+ * separately in {@link toRouteConfig}.
+ * @param raw - the row config, as the plugin manager hands it over.
+ */
+export function resolveConfig(raw: unknown): ResolvedConfig {
+  const input = typeof raw === 'object' && raw !== null ? raw as Record<string, unknown> : {}
+  const mode = input.mode
+  const apiKeyEnv = input.apiKeyEnv
+  const baseUrl = input.baseUrl
   return {
-    intervalMs: typeof intervalMs === 'number' && intervalMs >= 1_000 ? intervalMs : DEFAULT_INTERVAL_MS,
-    lowBalanceThreshold: typeof threshold === 'number' && threshold >= 0 ? threshold : DEFAULT_LOW_BALANCE_THRESHOLD,
-    apiKeyEnv: typeof config.apiKeyEnv === 'string' && config.apiKeyEnv.length > 0 ? config.apiKeyEnv : DEFAULT_API_KEY_ENV,
-    baseUrl: typeof config.baseUrl === 'string' && config.baseUrl.length > 0 ? config.baseUrl : PUBLIC_BASE_URL,
+    mode: mode === 'auto' || mode === 'account' || mode === 'apikey' ? mode : DEFAULT_MODE,
+    intervalMs: pickNumber(input.intervalMs, DEFAULT_INTERVAL_MS, MIN_INTERVAL_MS, MAX_INTERVAL_MS),
+    accountIntervalMs: pickNumber(
+      input.accountIntervalMs,
+      DEFAULT_ACCOUNT_INTERVAL_MS,
+      MIN_ACCOUNT_INTERVAL_MS,
+      MAX_INTERVAL_MS,
+    ),
+    accountRetryMs: pickNumber(input.accountRetryMs, DEFAULT_ACCOUNT_RETRY_MS, MIN_ACCOUNT_RETRY_MS, MAX_INTERVAL_MS),
+    // A threshold has no upper bound, and a negative one is meaningless rather
+    // than clampable: fall back to the default instead of silently warning at 0.
+    lowBalanceThreshold:
+      typeof input.lowBalanceThreshold === 'number'
+        && Number.isFinite(input.lowBalanceThreshold)
+        && input.lowBalanceThreshold >= 0
+        ? input.lowBalanceThreshold
+        : DEFAULT_LOW_BALANCE_THRESHOLD,
+    apiKeyEnv: typeof apiKeyEnv === 'string' && apiKeyEnv.length > 0 ? apiKeyEnv : DEFAULT_API_KEY_ENV,
+    baseUrl: typeof baseUrl === 'string' && baseUrl.length > 0 ? baseUrl : PUBLIC_BASE_URL,
   }
 }
 
@@ -141,11 +192,17 @@ async function resolveApiKey(ctx: HostCtx, ref: string): Promise<string> {
   )
 }
 
-/** One poll: resolve the key, fetch, and normalize any failure to a code. */
+/**
+ * One poll: resolve the key, fetch, and map the provider payload onto the
+ * shared snapshot. Any failure is normalized to a code.
+ * @param ctx - host plugin context (credential seam).
+ * @param config - effective config.
+ */
 async function querySnapshot(ctx: HostCtx, config: ResolvedConfig): Promise<BalanceSnapshot> {
   const apiKey = await resolveApiKey(ctx, config.apiKeyEnv)
   try {
-    return await fetchBalance(config.baseUrl, apiKey, DEFAULT_TIMEOUT_MS)
+    const balance = await fetchBalance(config.baseUrl, apiKey, DEFAULT_TIMEOUT_MS)
+    return fromApiKeyBalance(balance, Date.now())
   } catch (error) {
     if (error instanceof BalanceError) throw error
     throw new BalanceError('network', String(error))
@@ -159,13 +216,36 @@ function asFailure(error: unknown): RpcFailure {
 }
 
 /**
- * Register the balance route. The config knobs ride every response so the
- * browser half follows a host-side config change without a reload.
+ * Whether this request asks only for the configuration snapshot.
+ *
+ * An empty body and `{}` are apikey queries; only an explicit `probe: true`
+ * skips the upstream call, so an unrecognised body cannot silence polling.
+ * @param request - the buffered request.
+ */
+async function isProbeRequest(request: Request): Promise<boolean> {
+  try {
+    const body: unknown = await request.json()
+    return typeof body === 'object' && body !== null && (body as Record<string, unknown>).probe === true
+  } catch {
+    return false
+  }
+}
+
+/** Every route answer: HTTP 200 and never cached. */
+function answer(body: unknown): Response {
+  return Response.json(body, { headers: { 'cache-control': 'no-store' } })
+}
+
+/**
+ * Register the balance route. The config snapshot rides every response — ok
+ * and failure alike — so the browser half follows a host-side config change
+ * without a reload.
  * @param ctx - host plugin context (Connection service required).
  * @param config - raw entry config; defaults fill every gap.
  */
 export async function apply(ctx: HostCtx, config: PluginConfig = {}): Promise<void> {
   const resolved = resolveConfig(config)
+  const routeConfig = toRouteConfig(resolved)
 
   /**
    * The most recent query, shared by every request inside {@link COALESCE_MS}.
@@ -224,17 +304,29 @@ export async function apply(ctx: HostCtx, config: PluginConfig = {}): Promise<vo
       path: BALANCE_PATH,
       methods: ['POST'],
       requestBody: 'buffered',
-      fetch: async () => {
+      fetch: async (request: Request) => {
+        // Probe: configuration only, never an upstream query and never the
+        // coalescing window (a probe must not suppress the first real poll).
+        if (await isProbeRequest(request)) {
+          return answer({ ok: true, build: BUILD_STAMP, config: routeConfig })
+        }
+        // Defensive: a row configured for the account path must not answer
+        // apikey queries, even if an old browser half still asks.
+        if (resolved.mode === 'account') {
+          return answer({
+            ok: false,
+            build: BUILD_STAMP,
+            config: routeConfig,
+            error: { code: 'disabled', message: DISABLED_MESSAGE },
+          })
+        }
         try {
           const snapshot = await queryRecent()
-          return Response.json(
-            { ok: true, build: HOST_BUILD, value: { ...snapshot, ...pollKnobs(resolved) } },
-            { headers: { 'cache-control': 'no-store' } },
-          )
+          return answer({ ok: true, build: BUILD_STAMP, config: routeConfig, value: snapshot })
         } catch (error) {
-          // The stamp rides failures too: a host that answers "no key" is still
-          // a host of some build, and the menu says which.
-          return Response.json({ ok: false, build: HOST_BUILD, error: asFailure(error) })
+          // The stamp and config ride failures too: a host that answers "no
+          // key" is still a host of some build, and the menu says which.
+          return answer({ ok: false, build: BUILD_STAMP, config: routeConfig, error: asFailure(error) })
         }
       },
     })
@@ -245,13 +337,26 @@ export async function apply(ctx: HostCtx, config: PluginConfig = {}): Promise<vo
   }
 }
 
-/** Config values the browser half needs on its side of the wire. */
-function pollKnobs(config: ResolvedConfig): {
+/** The wire names of the configuration snapshot (§3.2); row keys stay unchanged. */
+interface RouteConfig {
+  readonly mode: WalletMode
   readonly pollIntervalMs: number
+  readonly accountPollIntervalMs: number
+  readonly accountRetryMs: number
   readonly lowBalanceThreshold: number
-} {
+}
+
+/**
+ * Map the row's effective config onto the wire keys the browser half reads.
+ * This is the only translation point — the row config keeps `intervalMs` etc.
+ * @param config - effective config.
+ */
+function toRouteConfig(config: ResolvedConfig): RouteConfig {
   return {
+    mode: config.mode,
     pollIntervalMs: config.intervalMs,
+    accountPollIntervalMs: config.accountIntervalMs,
+    accountRetryMs: config.accountRetryMs,
     lowBalanceThreshold: config.lowBalanceThreshold,
   }
 }

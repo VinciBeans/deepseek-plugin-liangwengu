@@ -2,28 +2,17 @@
  * DeepSeek `GET /user/balance` client: request, parse, and error classification.
  *
  * Purely functional — the caller supplies the credential and, in tests, the
- * transport — so every branch is exercisable without a wire.
+ * transport — so every branch is exercisable without a wire. The parsed result
+ * is the contract's `ApiKeyBalance` (§2.4); mapping it onto the shared
+ * `BalanceSnapshot` (source/fetchedAt) belongs to the route half.
  * See https://api-docs.deepseek.com/zh-cn/api/get-user-balance
  */
+import type { ApiKeyBalance } from '../../../core/src/snapshot'
 
 /** Public API origin; the plugin config may point somewhere else. */
 export const PUBLIC_BASE_URL = 'https://api.deepseek.com'
 
-/** One element of `balance_infos`; amounts arrive as decimal strings. */
-export interface BalanceEntry {
-  readonly currency: string
-  readonly totalBalance: string
-  readonly grantedBalance: string
-  readonly toppedUpBalance: string
-}
-
-/** The parsed response of one successful balance query. */
-export interface BalanceSnapshot {
-  readonly isAvailable: boolean
-  readonly entries: readonly BalanceEntry[]
-}
-
-/** Milestone during one query — `is_available` staying false is a fact, not an error. */
+/** Failure with a stable code the route can forward to the browser half. */
 export type BalanceErrorCode =
   | 'no-key'
   | 'unauthorized'
@@ -51,7 +40,7 @@ const DEFAULT_TIMEOUT_MS = 10_000
  * @param apiKey - the key, already resolved; never returned or logged.
  * @param timeoutMs - per-request timeout.
  * @param doFetch - injectable transport (tests); defaults to global `fetch`.
- * @returns the parsed snapshot.
+ * @returns the parsed `GET /user/balance` payload.
  * @throws {BalanceError} with a stable code on any failure.
  */
 export async function fetchBalance(
@@ -59,7 +48,7 @@ export async function fetchBalance(
   apiKey: string,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   doFetch: typeof fetch = fetch,
-): Promise<BalanceSnapshot> {
+): Promise<ApiKeyBalance> {
   if (apiKey.length === 0) throw new BalanceError('no-key', 'no API key')
   const target = `${baseUrl.replace(/\/+$/, '')}/user/balance`
 
@@ -95,11 +84,16 @@ export async function fetchBalance(
 
 /**
  * Parse and validate the documented response shape.
+ *
+ * Only `is_available`, `currency` and `total_balance` take part: the detail
+ * split (`granted_balance` / `topped_up_balance`) was dropped from the UI, so
+ * its absence is tolerated. The amount itself must still be a decimal string —
+ * a number would silently re-introduce a binary-float round trip (§8-2).
  * @param raw - the decoded JSON body.
- * @returns the snapshot.
+ * @returns the parsed payload.
  * @throws {BalanceError} with code `invalid-response` on any shape violation.
  */
-export function parseBalanceResponse(raw: unknown): BalanceSnapshot {
+export function parseBalanceResponse(raw: unknown): ApiKeyBalance {
   if (typeof raw !== 'object' || raw === null) {
     throw new BalanceError('invalid-response', 'balance response is not an object')
   }
@@ -112,16 +106,11 @@ export function parseBalanceResponse(raw: unknown): BalanceSnapshot {
       throw new BalanceError('invalid-response', 'balance_infos entry is not an object')
     }
     const item = value as Record<string, unknown>
-    const { currency, total_balance: totalBalance, granted_balance: grantedBalance, topped_up_balance: toppedUpBalance } = item
-    if (
-      typeof currency !== 'string' || currency.length === 0
-      || typeof totalBalance !== 'string'
-      || typeof grantedBalance !== 'string'
-      || typeof toppedUpBalance !== 'string'
-    ) {
-      throw new BalanceError('invalid-response', 'balance_infos entry has non-string fields')
+    const { currency, total_balance: totalBalance } = item
+    if (typeof currency !== 'string' || currency.length === 0 || typeof totalBalance !== 'string') {
+      throw new BalanceError('invalid-response', 'balance_infos entry has a non-string currency or total_balance')
     }
-    return { currency, totalBalance, grantedBalance, toppedUpBalance } satisfies BalanceEntry
+    return { currency, totalBalance }
   })
   return { isAvailable: record.is_available, entries }
 }
