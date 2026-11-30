@@ -384,11 +384,9 @@ try {
     { name: 'conversation.session.header.utilities', id: '梁文谷·余额', order: -2 },
     'the capsule sits ahead of the time-slot capsule (order -2 < -1) in the utilities row',
   )
-  // The registered entry is the switch-aware wrapper, not the capsule itself:
-  // gating has to mount/unmount the whole component so a hidden half stops its
-  // effects. It must still be a component (a function) and render the capsule.
-  assert.equal(typeof component, 'function', 'the entry mounts a component')
-  assert.ok(component !== plugin.BalanceIndicator, 'the entry wraps the capsule so the config switch can unmount it')
+  // Each row mounts its capsule directly; the per-component switch is the row's
+  // own enable/disable, so there is no gating wrapper to unmount.
+  assert.equal(component, plugin.BalanceIndicator, 'the entry mounts this bundle’s capsule')
 
   // ── the two bundles are independent artifacts ────────────────────────────
   assert.equal(plugin.BALANCE_PATH, '/api/liangwengu-balance.balance', 'the balance bundle owns the balance route')

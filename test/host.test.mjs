@@ -25,8 +25,6 @@ const DEFAULT_CONFIG = {
   accountPollIntervalMs: 60_000,
   accountRetryMs: 600_000,
   lowBalanceThreshold: 10,
-  showTimeslot: true,
-  showBalance: true,
 }
 
 /** A fake host context recording every registered route. */
@@ -95,8 +93,6 @@ const request = (body) => new Request(`http://localhost${host.BALANCE_PATH}`, {
       accountIntervalMs: 120_000,
       accountRetryMs: 700_000,
       lowBalanceThreshold: 3,
-    showTimeslot: true,
-    showBalance: true,
       baseUrl: 'https://example.test/',
     })
     const response = await registered[0].fetch(request())
@@ -112,8 +108,6 @@ const request = (body) => new Request(`http://localhost${host.BALANCE_PATH}`, {
       accountPollIntervalMs: 120_000,
       accountRetryMs: 700_000,
       lowBalanceThreshold: 3,
-    showTimeslot: true,
-    showBalance: true,
     })
     assert.equal(body.config.pollIntervalMs, 5_000)
     // The value is a BalanceSnapshot: source + decimal-string entries + stamp;

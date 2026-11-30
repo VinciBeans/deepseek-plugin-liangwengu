@@ -1,6 +1,6 @@
 {
   "name": "liangwengu",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "梁文谷：在 DSH 会话标题栏显示 DeepSeek 算力峰谷时段与账户余额。两个胶囊在插件配置里各自可关：峰谷时段（含官方价目表）与余额（含本会话综合单价，支持官方账号与 API key 两条读取路径）。",
   "type": "module",
   "main": "lib/index.js",

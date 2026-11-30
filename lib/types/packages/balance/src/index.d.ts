@@ -43,10 +43,8 @@ export interface PluginConfig {
     apiKeyEnv?: string;
     /** API origin; default `https://api.deepseek.com`. */
     baseUrl?: string;
-    /** Show the peak/off-peak capsule (default true). */
-    showTimeslot?: boolean;
-    /** Show the balance capsule (default true). */
-    showBalance?: boolean;
+    /** Which component this patch row owns; the two rows of the bundle differ only here. */
+    half?: 'timeslot' | 'balance';
 }
 /** What the browser half sees after defaults and clamping. */
 type ResolvedConfig = Required<PluginConfig>;
@@ -60,8 +58,7 @@ type ResolvedConfig = Required<PluginConfig>;
  * agree field by field.
  */
 export declare const Config: Schema<Schemastery.ObjectS<{
-    showTimeslot: Schema<boolean, boolean>;
-    showBalance: Schema<boolean, boolean>;
+    half: Schema<"timeslot" | "balance", "timeslot" | "balance">;
     mode: Schema<"apikey" | "account" | "auto", "apikey" | "account" | "auto">;
     intervalMs: Schema<number, number>;
     accountIntervalMs: Schema<number, number>;
@@ -70,8 +67,7 @@ export declare const Config: Schema<Schemastery.ObjectS<{
     apiKeyEnv: Schema<string, string>;
     baseUrl: Schema<string, string>;
 }>, Schemastery.ObjectT<{
-    showTimeslot: Schema<boolean, boolean>;
-    showBalance: Schema<boolean, boolean>;
+    half: Schema<"timeslot" | "balance", "timeslot" | "balance">;
     mode: Schema<"apikey" | "account" | "auto", "apikey" | "account" | "auto">;
     intervalMs: Schema<number, number>;
     accountIntervalMs: Schema<number, number>;

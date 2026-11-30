@@ -49,10 +49,8 @@ export interface PluginConfig {
   apiKeyEnv?: string
   /** API origin; default `https://api.deepseek.com`. */
   baseUrl?: string
-  /** Show the peak/off-peak capsule (default true). */
-  showTimeslot?: boolean
-  /** Show the balance capsule (default true). */
-  showBalance?: boolean
+  /** Which component this patch row owns; the two rows of the bundle differ only here. */
+  half?: 'timeslot' | 'balance'
 }
 
 /** What the browser half sees after defaults and clamping. */
@@ -79,8 +77,7 @@ const DEFAULT_LOW_BALANCE_THRESHOLD = 10
  * agree field by field.
  */
 export const Config = Schema.object({
-  showTimeslot: Schema.boolean().default(true).description('显示峰谷时段胶囊与价目表面板'),
-  showBalance: Schema.boolean().default(true).description('显示余额胶囊与综合单价面板'),
+  half: Schema.union(['timeslot', 'balance']).default('balance').description('本行挂的是哪个组件：峰谷时段或余额'),
   mode: Schema.union(['auto', 'account', 'apikey']).default('auto').description('余额读取路径；固定模式下不回落'),
   intervalMs: Schema.number().min(MIN_INTERVAL_MS).max(MAX_INTERVAL_MS).default(DEFAULT_INTERVAL_MS).description('API key 与配置刷新节奏（毫秒）'),
   accountIntervalMs: Schema.number().min(MIN_ACCOUNT_INTERVAL_MS).max(MAX_INTERVAL_MS).default(DEFAULT_ACCOUNT_INTERVAL_MS).description('账号余额刷新节奏（毫秒）'),
@@ -196,10 +193,9 @@ export function resolveConfig(raw: unknown): ResolvedConfig {
         : DEFAULT_LOW_BALANCE_THRESHOLD,
     apiKeyEnv: typeof apiKeyEnv === 'string' && apiKeyEnv.length > 0 ? apiKeyEnv : DEFAULT_API_KEY_ENV,
     baseUrl: typeof baseUrl === 'string' && baseUrl.length > 0 ? baseUrl : PUBLIC_BASE_URL,
-    // Anything but an explicit `false` keeps a half visible: a config written by
-    // an older version must not silently hide the capsule its owner still wants.
-    showTimeslot: input.showTimeslot !== false,
-    showBalance: input.showBalance !== false,
+    // A row without `half` is treated as the balance row: that is the only row
+    // with host behaviour, and a hand-written row most likely meant it.
+    half: input.half === 'timeslot' ? 'timeslot' : 'balance',
   }
 }
 
@@ -376,13 +372,8 @@ interface RouteConfig {
   readonly accountPollIntervalMs: number
   readonly accountRetryMs: number
   readonly lowBalanceThreshold: number
-  /**
-   * Per-half switches. Kept here rather than imported from `client/wire.ts`
-   * because the host half must not depend on the browser half; the two
-   * declarations are the wire contract's two sides.
-   */
-  readonly showTimeslot: boolean
-  readonly showBalance: boolean
+
+
 }
 
 /**
@@ -397,7 +388,5 @@ function toRouteConfig(config: ResolvedConfig): RouteConfig {
     accountPollIntervalMs: config.accountIntervalMs,
     accountRetryMs: config.accountRetryMs,
     lowBalanceThreshold: config.lowBalanceThreshold,
-    showTimeslot: config.showTimeslot,
-    showBalance: config.showBalance,
   }
 }

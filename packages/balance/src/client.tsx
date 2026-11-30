@@ -43,7 +43,6 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/types'
 import type {} from '@deepseek-ai/dsh-agent/types'
 import { activeRevision, canonicalModelId, FALLBACK_MODEL_ID, OFFICIAL_MODELS, type OfficialModel } from '../../core/src/pricing'
 import { tierOf } from '../../core/src/time-slot'
-import { halvesSettings } from '../../core/src/settings'
 import { accountClientMetadata, createAccountTransport, probeAccountRemote, type AccountRemoteLike } from './client/account'
 import { createBalanceStore, type BalanceState, type BalanceStore } from './client/store'
 import { DSH_CLIENT_VERSION } from './client/dsh-version'
@@ -282,5 +281,5 @@ export function apply(ctx: ClientContext): void {
     name: 'conversation.session.header.utilities',
     id: '梁文谷·余额',
     order: -2,
-  }, (props: IndicatorProps) => (halvesSettings().showBalance ? <BalanceIndicator {...props} /> : null)))
+  }, BalanceIndicator))
 }

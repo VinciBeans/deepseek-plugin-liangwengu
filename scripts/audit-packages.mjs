@@ -14,7 +14,8 @@ const PACKAGES = [
   // The single installable bundle. The internal packages (core / timeslot /
   // balance) are private source libraries now: they carry no dsh metadata, so
   // they cannot be installed as separate plugins by mistake.
-  { dir: '.', name: 'liangwengu', row: '梁文谷' },
+  // One package, two component rows; `rows` are the ids that must both exist.
+  { dir: '.', name: 'liangwengu', rows: ['梁文谷·峰谷时段', '梁文谷·余额'] },
 ]
 
 let failures = 0
@@ -64,8 +65,8 @@ for (const pkg of PACKAGES) {
   // plugin page shows.
   const patch = readFileSync(join(pkg.dir, 'cordis.patch.yml'), 'utf8')
   check(patch.includes(`name: '${pkg.name}'`), `patch row names the package ${pkg.name}`)
-  check(patch.includes(`id: '${pkg.row}'`), `patch row id is ${pkg.row}`)
-  check((patch.match(/^\s+- id:/gm) ?? []).length === 1, 'patch inserts exactly one row')
+  check((patch.match(/^\s+- id:/gm) ?? []).length === 2, 'patch inserts exactly two component rows')
+  for (const row of pkg.rows) check(patch.includes(row), `patch row ${row} is present`)
 
   // Locale resources the plugin page reads.
   for (const locale of ['zh', 'en']) {

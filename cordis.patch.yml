@@ -1,7 +1,15 @@
-# dsh 组合包层（bundle layer）：把梁文谷插入 web 配置树。
+# dsh 组合包层（bundle layer）：把梁文谷的两个组件插入 web 配置树。
 #
-# 一个插件 = 一个 bundle = 一行。两个胶囊（峰谷时段 / 余额）由这一行同时挂载，
-# 各自的开关在插件配置里（showTimeslot / showBalance），不在插件页分两行。
+# 一个包、两个组件（= 两行）：峰谷时段与余额各自一行，各自在插件页启用/禁用。
+# 两行都指向同一个包，由 `config.half` 告诉客户端半侧这一行该挂哪个胶囊——
+# 客户端模块按包名复用，apply 收到的 config 是**本行**的，所以同一个模块能
+# 分别装出两个独立组件。
 - insert:
-    - id: '梁文谷'
+    - id: '梁文谷·峰谷时段'
       name: 'liangwengu'
+      config:
+        half: 'timeslot'
+    - id: '梁文谷·余额'
+      name: 'liangwengu'
+      config:
+        half: 'balance'

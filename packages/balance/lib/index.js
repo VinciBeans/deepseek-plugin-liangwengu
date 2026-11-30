@@ -1143,8 +1143,7 @@ var DEFAULT_ACCOUNT_RETRY_MS = 6e5;
 var MIN_ACCOUNT_RETRY_MS = 6e4;
 var DEFAULT_LOW_BALANCE_THRESHOLD = 10;
 var Config = import_schemastery.default.object({
-  showTimeslot: import_schemastery.default.boolean().default(true).description("\u663E\u793A\u5CF0\u8C37\u65F6\u6BB5\u80F6\u56CA\u4E0E\u4EF7\u76EE\u8868\u9762\u677F"),
-  showBalance: import_schemastery.default.boolean().default(true).description("\u663E\u793A\u4F59\u989D\u80F6\u56CA\u4E0E\u7EFC\u5408\u5355\u4EF7\u9762\u677F"),
+  half: import_schemastery.default.union(["timeslot", "balance"]).default("balance").description("\u672C\u884C\u6302\u7684\u662F\u54EA\u4E2A\u7EC4\u4EF6\uFF1A\u5CF0\u8C37\u65F6\u6BB5\u6216\u4F59\u989D"),
   mode: import_schemastery.default.union(["auto", "account", "apikey"]).default("auto").description("\u4F59\u989D\u8BFB\u53D6\u8DEF\u5F84\uFF1B\u56FA\u5B9A\u6A21\u5F0F\u4E0B\u4E0D\u56DE\u843D"),
   intervalMs: import_schemastery.default.number().min(MIN_INTERVAL_MS).max(MAX_INTERVAL_MS).default(DEFAULT_INTERVAL_MS).description("API key \u4E0E\u914D\u7F6E\u5237\u65B0\u8282\u594F\uFF08\u6BEB\u79D2\uFF09"),
   accountIntervalMs: import_schemastery.default.number().min(MIN_ACCOUNT_INTERVAL_MS).max(MAX_INTERVAL_MS).default(DEFAULT_ACCOUNT_INTERVAL_MS).description("\u8D26\u53F7\u4F59\u989D\u5237\u65B0\u8282\u594F\uFF08\u6BEB\u79D2\uFF09"),
@@ -1155,7 +1154,7 @@ var Config = import_schemastery.default.object({
 });
 var DEFAULT_API_KEY_ENV = "DEEPSEEK_API_KEY";
 var DEFAULT_TIMEOUT_MS2 = 1e4;
-var BUILD_STAMP = "c7404c8e";
+var BUILD_STAMP = "606e2406";
 var BALANCE_PATH = "/api/liangwengu-balance.balance";
 var COALESCE_MS = 1500;
 var DISABLED_MESSAGE = 'balance queries are disabled while mode is "account"; the browser half reads the account path directly';
@@ -1183,10 +1182,9 @@ function resolveConfig(raw) {
     lowBalanceThreshold: typeof input.lowBalanceThreshold === "number" && Number.isFinite(input.lowBalanceThreshold) && input.lowBalanceThreshold >= 0 ? input.lowBalanceThreshold : DEFAULT_LOW_BALANCE_THRESHOLD,
     apiKeyEnv: typeof apiKeyEnv === "string" && apiKeyEnv.length > 0 ? apiKeyEnv : DEFAULT_API_KEY_ENV,
     baseUrl: typeof baseUrl === "string" && baseUrl.length > 0 ? baseUrl : PUBLIC_BASE_URL,
-    // Anything but an explicit `false` keeps a half visible: a config written by
-    // an older version must not silently hide the capsule its owner still wants.
-    showTimeslot: input.showTimeslot !== false,
-    showBalance: input.showBalance !== false
+    // A row without `half` is treated as the balance row: that is the only row
+    // with host behaviour, and a hand-written row most likely meant it.
+    half: input.half === "timeslot" ? "timeslot" : "balance"
   };
 }
 function launchEnvironment() {
@@ -1303,9 +1301,7 @@ function toRouteConfig(config) {
     pollIntervalMs: config.intervalMs,
     accountPollIntervalMs: config.accountIntervalMs,
     accountRetryMs: config.accountRetryMs,
-    lowBalanceThreshold: config.lowBalanceThreshold,
-    showTimeslot: config.showTimeslot,
-    showBalance: config.showBalance
+    lowBalanceThreshold: config.lowBalanceThreshold
   };
 }
 export {

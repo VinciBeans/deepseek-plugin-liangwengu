@@ -1,15 +1,20 @@
 /**
- * Host half of the single liangwengu bundle.
+ * Host half of the liangwengu bundle.
  *
- * The plugin ships as one package on purpose: one card in Plugins, one row, one
- * switch. The two internal halves (`packages/timeslot`, `packages/balance`) are
- * still separate source packages, but they are no longer separate bundles — the
- * per-half on/off moved into this package's config (`showTimeslot` /
- * `showBalance`), which the host forwards to the browser half with the rest of
- * the route config.
+ * One package, two patch rows: `梁文谷·峰谷时段` and `梁文谷·余额`. Both rows run
+ * this same module and each passes its own `config.half`, so `apply` decides per
+ * row what that row owns — that is what makes them two independently switchable
+ * components instead of one bundled on/off.
  *
- * Everything host-side lives in the balance half (the API-key route and the
- * credential seam); the timeslot half has no host behaviour at all.
+ * Only the balance row has host behaviour (the API-key route and the credential
+ * seam); the timeslot row is browser-only, so its apply is a no-op.
  */
-export { BALANCE_PATH, BUILD_STAMP, Config, PUBLIC_BASE_URL, apply, inject, resolveConfig, } from '../packages/balance/src/index';
-export type { PluginConfig } from '../packages/balance/src/index';
+import { apply as applyBalanceHost, type PluginConfig } from '../packages/balance/src/index';
+export { BALANCE_PATH, BUILD_STAMP, Config, PUBLIC_BASE_URL, inject, resolveConfig, } from '../packages/balance/src/index';
+export type { PluginConfig };
+/**
+ * Mount one row.
+ * @param ctx - host context.
+ * @param config - this row's config; `half` names the component the row is.
+ */
+export declare function apply(ctx: Parameters<typeof applyBalanceHost>[0], config?: PluginConfig): Promise<void> | void;
