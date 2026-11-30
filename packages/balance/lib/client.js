@@ -33,18 +33,12 @@ __export(client_exports, {
   apply: () => apply,
   badgeBalanceText: () => badgeBalanceText,
   balance: () => balance,
-  balanceEmptyText: () => balanceEmptyText,
-  balanceErrorText: () => balanceErrorText,
   balanceTone: () => balanceTone,
-  balanceUpdatedText: () => balanceUpdatedText,
-  buildMismatchText: () => buildMismatchText,
   cacheHitRate: () => cacheHitRate,
   canonicalModelId: () => canonicalModelId,
   compositePerYiTokens: () => compositePerYiTokens,
   costYuan: () => costYuan,
   createBalanceStore: () => createBalanceStore,
-  currencySign: () => currencySign,
-  formatBalanceEntries: () => formatBalanceEntries,
   formatBeijingDateTime: () => formatBeijingDateTime,
   formatCompactTokens: () => formatCompactTokens,
   formatHitRate: () => formatHitRate,
@@ -52,7 +46,6 @@ __export(client_exports, {
   formatRate: () => formatRate,
   inject: () => inject,
   isBalanceLow: () => isBalanceLow,
-  isEntryLow: () => isEntryLow,
   jitteredDelayMs: () => jitteredDelayMs,
   lookupPricing: () => lookupPricing,
   nextPollDelayMs: () => nextPollDelayMs,
@@ -62,7 +55,7 @@ __export(client_exports, {
   totalTokens: () => totalTokens
 });
 module.exports = __toCommonJS(client_exports);
-var import_react4 = require("react");
+var import_react3 = require("react");
 
 // packages/core/src/pricing.ts
 function tierLabel(tier) {
@@ -253,7 +246,7 @@ function tierOf(date) {
 
 // packages/balance/src/client/balance.ts
 var BALANCE_PATH = "/api/liangwengu.balance";
-var BUILD_STAMP = "aa7d2238";
+var BUILD_STAMP = "8b222c9e";
 var DEFAULT_INTERVAL_MS = 5e3;
 var DEFAULT_LOW_BALANCE_THRESHOLD = 10;
 var MAX_BACKOFF_TIER = 3;
@@ -297,8 +290,7 @@ function createBalanceStore(callStatus = callBalanceStatus) {
     failureCount: 0,
     lastError: void 0,
     pollIntervalMs: DEFAULT_INTERVAL_MS,
-    lowBalanceThreshold: DEFAULT_LOW_BALANCE_THRESHOLD,
-    hostBuild: void 0
+    lowBalanceThreshold: DEFAULT_LOW_BALANCE_THRESHOLD
   };
   let refs = 0;
   let running = false;
@@ -329,7 +321,6 @@ function createBalanceStore(callStatus = callBalanceStatus) {
     publish({ ...state, loading: true });
     try {
       const result = await callStatus();
-      const hostBuild = result.build ?? state.hostBuild;
       if (result.ok && result.value !== void 0) {
         publish({
           entries: result.value.entries,
@@ -339,16 +330,14 @@ function createBalanceStore(callStatus = callBalanceStatus) {
           failureCount: 0,
           lastError: void 0,
           pollIntervalMs: result.value.pollIntervalMs ?? state.pollIntervalMs,
-          lowBalanceThreshold: result.value.lowBalanceThreshold ?? state.lowBalanceThreshold,
-          hostBuild
+          lowBalanceThreshold: result.value.lowBalanceThreshold ?? state.lowBalanceThreshold
         });
       } else {
         publish({
           ...state,
           loading: false,
           failureCount: state.failureCount + 1,
-          lastError: result.error ?? { code: "api" },
-          hostBuild
+          lastError: result.error ?? { code: "api" }
         });
       }
     } catch (error) {
@@ -389,9 +378,6 @@ function createBalanceStore(callStatus = callBalanceStatus) {
         refs -= 1;
         if (refs === 0) stop();
       };
-    },
-    refresh: () => {
-      void poll().then(arm);
     }
   };
 }
@@ -433,103 +419,11 @@ function badgeBalanceText(state) {
   }
   return state.loading ? "\u67E5\u8BE2\u4E2D\u2026" : "\u2014";
 }
-function balanceEmptyText(state) {
-  if (state.failureCount > 0) {
-    return state.lastError === void 0 ? "\u67E5\u8BE2\u5931\u8D25" : balanceErrorText(state.lastError);
-  }
-  return state.loading ? "\u67E5\u8BE2\u4E2D\u2026" : "\u5C1A\u672A\u67E5\u8BE2\u5230\u4F59\u989D\u3002";
-}
-function balanceErrorText(error) {
-  const detail = error.message === void 0 || error.message.length === 0 ? "" : `\uFF08${error.message}\uFF09`;
-  switch (error.code) {
-    case "no-key":
-      return "\u672A\u914D\u7F6E API key\uFF1A\u5728 Web Models \u9875\u586B\u5199\uFF0C\u6216\u5BFC\u51FA DEEPSEEK_API_KEY \u540E\u91CD\u542F";
-    case "unauthorized":
-      return `API key \u88AB DeepSeek \u62D2\u7EDD${detail}`;
-    case "network":
-      return `\u65E0\u6CD5\u8FDE\u63A5 DeepSeek${detail}`;
-    case "invalid-response":
-      return `\u4F59\u989D\u54CD\u5E94\u683C\u5F0F\u5F02\u5E38${detail}`;
-    case "host-missing":
-      return "\u5BBF\u4E3B\u534A\u4FA7\u6CA1\u6709\u52A0\u8F7D\u4F59\u989D\u8DEF\u7531\uFF1A\u5BBF\u4E3B\u8FDB\u7A0B\u591A\u534A\u6BD4\u6784\u5EFA\u4EA7\u7269\u65E7\uFF0C\u91CD\u542F dsh web \u540E\u751F\u6548";
-    case "transport":
-      return `\u5BBF\u4E3B\u901A\u9053\u4E0D\u53EF\u7528${detail}`;
-    default:
-      return `\u672A\u77E5\u9519\u8BEF\uFF08${error.code}\uFF09${detail}`;
-  }
-}
-function buildMismatchText(state) {
-  const host = state.hostBuild;
-  if (host === void 0 || host === BUILD_STAMP) return void 0;
-  return `\u5BBF\u4E3B\u534A\u4FA7\u4E0E\u524D\u7AEF\u4E0D\u662F\u540C\u4E00\u4EFD\u6784\u5EFA\uFF08\u5BBF\u4E3B ${host}\uFF0C\u524D\u7AEF ${BUILD_STAMP}\uFF09\uFF1A\u91CD\u542F dsh web \u5E76\u5237\u65B0\u9875\u9762`;
-}
-function balanceUpdatedText(state) {
-  if (state.fetchedAt === void 0) return "\u5C1A\u672A\u6210\u529F\u67E5\u8BE2";
-  return new Date(state.fetchedAt).toLocaleTimeString();
-}
-
-// packages/balance/src/client/BalanceSection.tsx
-var import_react = require("react");
-var import_jsx_runtime = require("react/jsx-runtime");
-var BalanceSection = (0, import_react.memo)(function BalanceSection2({ state, onRefresh }) {
-  const entries = state.entries ?? [];
-  const mismatch = buildMismatchText(state);
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-lwgu-title", children: "\u8D26\u6237\u4F59\u989D" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "button",
-        {
-          type: "button",
-          className: "dsh-lwgu-refresh",
-          disabled: state.loading,
-          onClick: onRefresh,
-          children: state.loading ? "\u67E5\u8BE2\u4E2D\u2026" : "\u5237\u65B0"
-        }
-      )
-    ] }),
-    entries.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-lwgu-note", children: balanceEmptyText(state) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-      entries.map((entry) => {
-        const sign = currencySign(entry.currency);
-        const low = isEntryLow(entry, state.lowBalanceThreshold);
-        return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-bal", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-kv", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-              entry.currency,
-              " \u603B\u53EF\u7528"
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-lwgu-bal-amount", "data-tone": low ? "low" : "ok", children: [
-              sign,
-              entry.totalBalance
-            ] })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-note", children: [
-            "\u672A\u8FC7\u671F\u8D60\u91D1 ",
-            sign,
-            entry.grantedBalance,
-            " \xB7 \u5145\u503C\u4F59\u989D ",
-            sign,
-            entry.toppedUpBalance
-          ] })
-        ] }, entry.currency);
-      }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-note", children: [
-        "\u53EF\u7528\uFF1A",
-        state.isAvailable === false ? "\u4E0D\u53EF\u8C03\u7528" : "\u53EF\u8C03\u7528",
-        " \xB7 ",
-        "\u66F4\u65B0\u4E8E ",
-        balanceUpdatedText(state)
-      ] })
-    ] }),
-    state.lastError !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-lwgu-note", children: balanceErrorText(state.lastError) }),
-    mismatch !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-lwgu-note", "data-tone": "warn", children: mismatch })
-  ] });
-});
 
 // packages/core/src/CompositeSection.tsx
-var import_react2 = require("react");
-var import_jsx_runtime2 = require("react/jsx-runtime");
-var CompositeSection = (0, import_react2.memo)(function CompositeSection2({
+var import_react = require("react");
+var import_jsx_runtime = require("react/jsx-runtime");
+var CompositeSection = (0, import_react.memo)(function CompositeSection2({
   usage,
   activeEntry,
   revision,
@@ -543,67 +437,72 @@ var CompositeSection = (0, import_react2.memo)(function CompositeSection2({
   const cost = billed ? costYuan(usage, rate2) : null;
   const sessionPriced = lookupPricing(sessionModelId) !== void 0;
   const legacyTargetId = sessionModelId === null ? void 0 : LEGACY_MODEL_ALIASES[sessionModelId];
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-lwgu-head", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-lwgu-title", children: "\u672C\u4F1A\u8BDD\u7EFC\u5408\u5355\u4EF7" }) }),
-    usage === void 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-lwgu-note", children: "\u5F53\u524D\u4F1A\u8BDD\u6682\u65E0 token \u7528\u91CF\u6570\u636E\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-kv", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u7F13\u5B58\u547D\u4E2D\u7387" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: hit === null ? "\u2014" : `${formatHitRate(hit)}%` })
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-lwgu-head", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-lwgu-title", children: "\u672C\u4F1A\u8BDD\u7EFC\u5408\u5355\u4EF7" }) }),
+    usage === void 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-lwgu-note", children: "\u5F53\u524D\u4F1A\u8BDD\u6682\u65E0 token \u7528\u91CF\u6570\u636E\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-kv", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7F13\u5B58\u547D\u4E2D\u7387" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: hit === null ? "\u2014" : `${formatHitRate(hit)}%` })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-kv", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u7F13\u5B58\u8BFB\u53D6" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: formatCompactTokens(usage.cacheReadTokens) })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-kv", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7F13\u5B58\u8BFB\u53D6" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatCompactTokens(usage.cacheReadTokens) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-kv", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u672A\u547D\u4E2D\u8F93\u5165" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: formatCompactTokens(usage.uncachedInputTokens) })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-kv", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u672A\u547D\u4E2D\u8F93\u5165" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatCompactTokens(usage.uncachedInputTokens) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-kv", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u8F93\u51FA" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: formatCompactTokens(usage.outputTokens) })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-kv", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8F93\u51FA" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatCompactTokens(usage.outputTokens) })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-composite", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-lwgu-composite-value", children: composite === null ? "\u2014" : formatMoney(composite) }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-lwgu-composite-unit", children: "\u5143 / \u4EBF tokens" })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-composite", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-lwgu-composite-value", children: composite === null ? "\u2014" : formatMoney(composite) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-lwgu-composite-unit", children: "\u5143 / \u4EBF tokens" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-note", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-note", children: [
       "\u6309 ",
       activeEntry.label,
       " \xB7 ",
       tierLabel(tier),
       "\u5355\u4EF7\u4F30\u7B97",
-      cost !== null && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+      cost !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
         " \xB7 \u6309\u5F53\u524D\u5355\u4EF7\u6298\u7B97 \u2248 \xA5",
         formatMoney(cost)
       ] })
     ] }),
-    revision.effectiveFrom > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-lwgu-note", children: "\u6574\u6BB5\u4F1A\u8BDD\u7528\u91CF\u7EDF\u4E00\u6309\u8C03\u4EF7\u540E\u5355\u4EF7\u6298\u7B97\uFF0C\u8C03\u4EF7\u524D\u7684\u5386\u53F2\u7528\u91CF\u672A\u5206\u6BB5\u8FD8\u539F\u3002" }),
-    legacyTargetId !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-note", children: [
+    revision.effectiveFrom > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-lwgu-note", children: "\u6574\u6BB5\u4F1A\u8BDD\u7528\u91CF\u7EDF\u4E00\u6309\u8C03\u4EF7\u540E\u5355\u4EF7\u6298\u7B97\uFF0C\u8C03\u4EF7\u524D\u7684\u5386\u53F2\u7528\u91CF\u672A\u5206\u6BB5\u8FD8\u539F\u3002" }),
+    legacyTargetId !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-note", children: [
       "\u5F53\u524D\u6A21\u578B ",
       sessionModelId,
       " \u662F\u65E7\u6A21\u578B\u540D\uFF0C\u5B98\u65B9\u4ECD\u6309 ",
       lookupPricing(legacyTargetId)?.label ?? legacyTargetId,
       " \u8BA1\u4EF7\u3002"
     ] }),
-    sessionModelId !== null && !sessionPriced && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-note", children: [
+    sessionModelId !== null && !sessionPriced && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-note", children: [
       "\u5F53\u524D\u6A21\u578B ",
       sessionModelId,
-      " \u4E0D\u5728\u5B98\u65B9\u4EF7\u76EE\u8868\u4E2D\uFF0C\u5DF2\u6539\u7528 ",
+      " \u4E0D\u5728\u5B98\u65B9\u4EF7\u76EE\u8868\u4E2D\uFF0C\u5DF2\u6309 ",
       activeEntry.label,
-      " \u8BA1\u4EF7\uFF1B \u53EF\u70B9\u51FB\u4E0A\u65B9\u6A21\u578B\u884C\u5207\u6362\u8BA1\u4EF7\u6A21\u578B\u3002"
+      " \u5355\u4EF7\u4F30\u7B97\u3002"
+    ] }),
+    sessionModelId === null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-note", children: [
+      "\u672C\u4F1A\u8BDD\u5C1A\u672A\u9009\u62E9\u6A21\u578B\uFF0C\u5DF2\u6309 ",
+      activeEntry.label,
+      " \u5355\u4EF7\u4F30\u7B97\u3002"
     ] })
   ] });
 });
 
 // packages/core/src/PanelShell.tsx
-var import_react3 = require("react");
-var import_jsx_runtime3 = require("react/jsx-runtime");
+var import_react2 = require("react");
+var import_jsx_runtime2 = require("react/jsx-runtime");
 function PanelShell({ open, label, anchorRef, onClose, children }) {
-  const [pos, setPos] = (0, import_react3.useState)(null);
-  const panelRef = (0, import_react3.useRef)(null);
-  const restoreFocusRef = (0, import_react3.useRef)(null);
-  (0, import_react3.useLayoutEffect)(() => {
+  const [pos, setPos] = (0, import_react2.useState)(null);
+  const panelRef = (0, import_react2.useRef)(null);
+  const restoreFocusRef = (0, import_react2.useRef)(null);
+  (0, import_react2.useLayoutEffect)(() => {
     if (!open) {
       setPos(null);
       return;
@@ -611,7 +510,11 @@ function PanelShell({ open, label, anchorRef, onClose, children }) {
     const place = () => {
       const anchor = anchorRef.current;
       const panel = panelRef.current;
-      if (anchor === null || panel === null) return;
+      if (anchor === null || !anchor.isConnected) {
+        onClose();
+        return;
+      }
+      if (panel === null) return;
       const rect = anchor.getBoundingClientRect();
       const margin = 12;
       const gap = 8;
@@ -632,8 +535,8 @@ function PanelShell({ open, label, anchorRef, onClose, children }) {
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, anchorRef]);
-  (0, import_react3.useLayoutEffect)(() => {
+  }, [open, anchorRef, onClose]);
+  (0, import_react2.useLayoutEffect)(() => {
     if (open) {
       if (restoreFocusRef.current === null) {
         const active = document.activeElement;
@@ -645,10 +548,10 @@ function PanelShell({ open, label, anchorRef, onClose, children }) {
     restoreFocusRef.current = null;
     if (target !== null && document.contains(target)) target.focus();
   }, [open]);
-  (0, import_react3.useLayoutEffect)(() => {
+  (0, import_react2.useLayoutEffect)(() => {
     if (open && pos !== null) panelRef.current?.focus();
   }, [open, pos]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     if (!open) return;
     const onPointerDown = (event) => {
       const target = event.target;
@@ -668,7 +571,7 @@ function PanelShell({ open, label, anchorRef, onClose, children }) {
     };
   }, [open, anchorRef, onClose]);
   if (!open) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
     "div",
     {
       ref: panelRef,
@@ -784,6 +687,9 @@ var STYLE = `
   }
   .dsh-lwgu-panel {
     position: fixed; z-index: 2147483000; box-sizing: border-box; width: 300px;
+    /* D-4: on a short viewport the panel scrolls its own body instead of having
+       its last row clipped off-screen by the placement clamp. */
+    max-height: calc(100vh - 24px); overflow: auto;
     padding: 12px 14px 14px; border-radius: 12px;
     background: var(--lwgu-panel-bg);
     border: 1px solid var(--lwgu-border);
@@ -840,12 +746,12 @@ var STYLE = `
 `;
 
 // packages/balance/src/client.tsx
-var import_jsx_runtime4 = require("react/jsx-runtime");
+var import_jsx_runtime3 = require("react/jsx-runtime");
 function BalanceIndicator({ useProjection }) {
-  const [open, setOpen] = (0, import_react4.useState)(false);
-  const anchorRef = (0, import_react4.useRef)(null);
-  const [balanceState, setBalanceState] = (0, import_react4.useState)(() => balance.getSnapshot());
-  (0, import_react4.useEffect)(() => {
+  const [open, setOpen] = (0, import_react3.useState)(false);
+  const anchorRef = (0, import_react3.useRef)(null);
+  const [balanceState, setBalanceState] = (0, import_react3.useState)(() => balance.getSnapshot());
+  (0, import_react3.useEffect)(() => {
     setBalanceState(balance.getSnapshot());
     const unsubscribe = balance.subscribe(() => {
       setBalanceState(balance.getSnapshot());
@@ -865,52 +771,45 @@ function BalanceIndicator({ useProjection }) {
   const activeModelId = sessionPricedId ?? FALLBACK_MODEL_ID;
   const activeEntry = OFFICIAL_MODELS.find((entry) => entry.id === activeModelId) ?? OFFICIAL_MODELS[0];
   const revision = activeRevision(activeEntry.pricing, now.getTime());
-  const onRefreshBalance = (0, import_react4.useCallback)(() => {
-    balance.refresh();
-  }, []);
-  const close = (0, import_react4.useCallback)(() => {
+  const close = (0, import_react3.useCallback)(() => {
     setOpen(false);
   }, []);
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { ref: anchorRef, className: "dsh-liangwengu-anchor", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("style", { children: STYLE }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { ref: anchorRef, className: "dsh-liangwengu-anchor", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("style", { children: STYLE }),
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
       "button",
       {
         type: "button",
         className: "dsh-liangwengu",
         "aria-haspopup": "dialog",
         "aria-expanded": open,
-        "aria-label": `\u4F59\u989D ${badgeBalanceText(balanceState)}\uFF0C\u67E5\u770B\u7EFC\u5408\u5355\u4EF7\u4E0E\u4F59\u989D`,
+        "aria-label": `\u4F59\u989D ${badgeBalanceText(balanceState)}\uFF0C\u67E5\u770B\u672C\u4F1A\u8BDD\u7EFC\u5408\u5355\u4EF7`,
         onClick: () => {
           setOpen((current) => !current);
         },
-        children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dsh-lwgu-balance", "data-tone": balanceTone(balanceState), children: [
+        children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-lwgu-balance", "data-tone": balanceTone(balanceState), children: [
           "\u4F59\u989D ",
           badgeBalanceText(balanceState)
         ] })
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
       PanelShell,
       {
         open,
-        label: "\u7EFC\u5408\u5355\u4EF7\u4E0E\u8D26\u6237\u4F59\u989D",
+        label: "\u672C\u4F1A\u8BDD\u7EFC\u5408\u5355\u4EF7",
         anchorRef,
         onClose: close,
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
-            CompositeSection,
-            {
-              usage,
-              activeEntry,
-              revision,
-              tier,
-              sessionModelId
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-lwgu-rule" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(BalanceSection, { state: balanceState, onRefresh: onRefreshBalance })
-        ]
+        children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          CompositeSection,
+          {
+            usage,
+            activeEntry,
+            revision,
+            tier,
+            sessionModelId
+          }
+        )
       }
     )
   ] });

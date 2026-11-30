@@ -40,7 +40,6 @@ import type {} from '@deepseek-ai/dsh-agent/types'
 import { activeRevision, canonicalModelId, FALLBACK_MODEL_ID, OFFICIAL_MODELS, type OfficialModel } from '../../core/src/pricing'
 import { tierOf } from '../../core/src/time-slot'
 import { badgeBalanceText, balance, balanceTone } from './client/balance'
-import { BalanceSection } from './client/BalanceSection'
 import { CompositeSection } from '../../core/src/CompositeSection'
 import { PanelShell } from '../../core/src/PanelShell'
 import { STYLE } from '../../core/src/styles'
@@ -87,7 +86,6 @@ export function BalanceIndicator({ useProjection }: IndicatorProps) {
   // re-prices the menu on the next render.
   const revision = activeRevision(activeEntry.pricing, now.getTime())
 
-  const onRefreshBalance = useCallback(() => { balance.refresh() }, [])
   const close = useCallback(() => { setOpen(false) }, [])
 
   return (
@@ -98,7 +96,7 @@ export function BalanceIndicator({ useProjection }: IndicatorProps) {
         className="dsh-liangwengu"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`余额 ${badgeBalanceText(balanceState)}，查看综合单价与余额`}
+        aria-label={`余额 ${badgeBalanceText(balanceState)}，查看本会话综合单价`}
         onClick={() => { setOpen(current => !current) }}
       >
         <span className="dsh-lwgu-balance" data-tone={balanceTone(balanceState)}>
@@ -107,7 +105,7 @@ export function BalanceIndicator({ useProjection }: IndicatorProps) {
       </button>
       <PanelShell
         open={open}
-        label="综合单价与账户余额"
+        label="本会话综合单价"
         anchorRef={anchorRef}
         onClose={close}
       >
@@ -118,8 +116,6 @@ export function BalanceIndicator({ useProjection }: IndicatorProps) {
           tier={tier}
           sessionModelId={sessionModelId}
         />
-        <div className="dsh-lwgu-rule" />
-        <BalanceSection state={balanceState} onRefresh={onRefreshBalance} />
       </PanelShell>
     </div>
   )
@@ -156,17 +152,10 @@ export {
   BALANCE_PATH,
   BUILD_STAMP,
   balance,
-  balanceEmptyText,
-  balanceErrorText,
   balanceTone,
-  balanceUpdatedText,
   badgeBalanceText,
-  buildMismatchText,
   createBalanceStore,
-  currencySign,
-  formatBalanceEntries,
   isBalanceLow,
-  isEntryLow,
   jitteredDelayMs,
   nextPollDelayMs,
 } from './client/balance'

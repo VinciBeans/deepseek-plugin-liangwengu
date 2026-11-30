@@ -65,8 +65,6 @@ export interface BalanceState {
     readonly pollIntervalMs: number;
     /** Effective low-balance threshold, from the host when it reported one. */
     readonly lowBalanceThreshold: number;
-    /** Build stamp the answering host reported; undefined until a poll succeeds. */
-    readonly hostBuild: string | undefined;
 }
 export interface BalanceStore {
     /** Current state; a new object identity after every change. */
@@ -75,8 +73,6 @@ export interface BalanceStore {
     subscribe(listener: () => void): () => void;
     /** Start polling while the caller is mounted; returns the release function. */
     acquire(): () => void;
-    /** Poll once right now, ignoring the schedule. */
-    refresh(): void;
 }
 export declare const DEFAULT_LOW_BALANCE_THRESHOLD = 10;
 /**
@@ -111,16 +107,6 @@ export declare function jitteredDelayMs(delayMs: number, random?: () => number):
 export declare function createBalanceStore(callStatus?: () => Promise<BalancePollResult>): BalanceStore;
 /** The poller the badge and its menu share. */
 export declare const balance: BalanceStore;
-/** Currency sign for the compact badge line; unknown codes keep their own name. */
-export declare function currencySign(currency: string): string;
-/**
- * The badge's amount text for one account's entries.
- * @param entries - successful snapshot entries, in wire order.
- * @returns e.g. `￥110.00` or `￥110.00 · $5.00`; an empty string when there are none.
- */
-export declare function formatBalanceEntries(entries: readonly BalanceEntry[]): string;
-/** Whether one entry sits below the low-balance threshold. */
-export declare function isEntryLow(entry: BalanceEntry, threshold: number): boolean;
 /** Whether the account is out of balance: below the threshold, or unusable. */
 export declare function isBalanceLow(state: BalanceState): boolean;
 /** Presentation tone of the balance line: which fact deserves the colour. */
@@ -138,36 +124,3 @@ export declare function balanceTone(state: BalanceState): BalanceTone;
  * @returns the amount, a short reason it is missing, or `—`.
  */
 export declare function badgeBalanceText(state: BalanceState): string;
-/**
- * The menu's stand-in line when there is no amount to show.
- * @param state - current polled state.
- * @returns why the balance is missing, and what to do about it.
- */
-export declare function balanceEmptyText(state: BalanceState): string;
-/**
- * Explain one poll failure, keeping the wire message when it carries one.
- * @param error - the failure code and optional message from the host route.
- * @returns a one-line Chinese explanation.
- */
-export declare function balanceErrorText(error: {
-    readonly code: string;
-    readonly message?: string;
-}): string;
-/**
- * The warning shown only when the two halves come from different builds.
- *
- * Both halves carry a stamp of the sources they were built from, but the stamps
- * themselves stay out of the UI: a matching build says nothing worth a line. A
- * mismatch does — it is the state where a route can look missing while
- * everything else works, so it is named with what to do about it.
- * @param state - current polled state.
- * @returns the warning, or undefined while the halves agree (or before the host
- * has reported at all).
- */
-export declare function buildMismatchText(state: BalanceState): string | undefined;
-/**
- * When the shown amount was last confirmed.
- * @param state - current polled state.
- * @returns local wall-clock time of the last success, or a never-updated label.
- */
-export declare function balanceUpdatedText(state: BalanceState): string;

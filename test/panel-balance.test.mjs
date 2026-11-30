@@ -8,9 +8,11 @@
  *
  * What only a render can show for this half: the badge amount following the
  * host's `/api` answer, the panel's blended unit price for the session's own
- * token mix, the account-balance block with its manual refresh, and the fact
- * that this bundle carries no `aria-live` at all — the announcement belongs to
- * the time-slot capsule (`menu.test.mjs`).
+ * token mix (the panel's only block — the account-balance detail block is gone),
+ * the fact that this bundle carries no `aria-live` at all — the announcement
+ * belongs to the time-slot capsule (`menu.test.mjs`) — plus two shell contracts
+ * that need a live DOM: the panel caps its own height (D-4) and closes when its
+ * anchor leaves the document (D-5).
  *
  * The transport is faked in-process (the same fake route snapshot
  * `balance.test.mjs` uses) and the clock is frozen inside a peak window, so the
@@ -139,6 +141,18 @@ const watchdog = setTimeout(() => {
 }, WATCHDOG_MS)
 watchdog.unref()
 
+/**
+ * Ask the mounted badge to poll again.
+ *
+ * The store has no one-shot `refresh()` any more; the remaining public trigger
+ * is the visibility transition it listens to (a document that becomes visible
+ * polls immediately), which is also how a browser wakes a mounted badge.
+ */
+async function pollAgain() {
+  document.dispatchEvent(new window.Event('visibilitychange'))
+  await tick()
+}
+
 // ── faked session projections ──────────────────────────────────────────────
 // 1M uncached input + 9M cache reads + 1M output: a 90% hit rate, and a mix
 // whose blended price sits between the cache-hit and the output rate.
@@ -222,7 +236,7 @@ try {
   assert.equal(button.textContent, '余额 ￥110.00', 'the badge reads as one line: the balance')
   assert.equal(
     button.getAttribute('aria-label'),
-    '余额 ￥110.00，查看综合单价与余额',
+    '余额 ￥110.00，查看本会话综合单价',
     'the badge names the amount and what the panel adds',
   )
   const segment = container.querySelector('.dsh-lwgu-balance')
@@ -234,7 +248,7 @@ try {
   assert.equal(container.querySelectorAll('[aria-live]').length, 0, 'the balance capsule renders no live region')
   assert.ok(!button.hasAttribute('aria-live'), 'the button is not a live region')
 
-  // ── scenario 2: the panel's two blocks ───────────────────────────────────
+  // ── scenario 2: the panel's one block ────────────────────────────────────
   button.focus()
   assert.ok(document.activeElement === button, 'the badge is focusable')
   button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -243,23 +257,38 @@ try {
   assert.ok(panel !== null, 'click opens the menu')
   assert.equal(button.getAttribute('aria-expanded'), 'true')
   assert.equal(panel.getAttribute('role'), 'dialog', 'the menu is a dialog')
-  assert.equal(panel.getAttribute('aria-label'), '综合单价与账户余额', 'the panel is named for both blocks')
+  assert.equal(panel.getAttribute('aria-label'), '本会话综合单价', 'the panel is named for its only block')
   assert.equal(panel.getAttribute('tabindex'), '-1', 'the panel is focusable without joining the tab order')
   assert.ok(document.activeElement === panel, 'opening the menu moves focus into it')
   assert.equal(panel.querySelectorAll('[aria-live]').length, 0, 'the panel adds no live region either')
 
+  // ── D-4: the panel caps its height and scrolls instead of clipping ───────
+  // jsdom has no layout engine: `getComputedStyle` only echoes back whatever its
+  // CSS parser understood (and its `calc()` support differs across versions), so
+  // a computed-value assertion here would test jsdom, not the shipped stylesheet.
+  // The injected `<style>` text is the artifact, so assert the declarations in it
+  // — and that they sit in the `.dsh-lwgu-panel` rule, not some other selector.
+  const styleText = container.querySelector('style').textContent
+  assert.ok(styleText.includes('max-height: calc(100vh - 24px)'), 'the panel is capped to the viewport')
+  assert.ok(styleText.includes('overflow: auto'), 'and scrolls its own body rather than clipping')
+  assert.match(
+    styleText,
+    /\.dsh-lwgu-panel \{[^}]*max-height: calc\(100vh - 24px\); overflow: auto;/,
+    'both declarations belong to the panel rule',
+  )
+
   const text = panel.textContent
-  // ── block 1: this session's blended unit price ───────────────────────────
+  // ── this session's blended unit price ────────────────────────────────────
   assert.ok(text.includes('本会话综合单价'), 'menu leads with the blended price')
   assert.deepEqual(
-    kvRows(panel).slice(0, 4),
+    kvRows(panel),
     [
       ['缓存命中率', '90.0%'],
       ['缓存读取', '9M'],
       ['未命中输入', '1M'],
       ['输出', '1M'],
     ],
-    'menu shows the session’s four token buckets',
+    'menu shows the session’s four token buckets and no other rows',
   )
   assert.equal(
     panel.querySelector('.dsh-lwgu-composite-value').textContent,
@@ -280,28 +309,14 @@ try {
   // other capsule's; see menu.test.mjs.)
   assert.ok(text.includes('当前模型 deepseek-v4-flash 是旧模型名，官方仍按 V4.1-Flash 计价'), 'menu names the retired model alias')
   assert.ok(!text.includes('不在官方价目表中'), 'an alias is not reported as unpriced')
-
-  // ── block 2: the account balance in detail ───────────────────────────────
-  assert.ok(text.includes('账户余额'), 'menu shows the balance heading')
-  assert.ok(text.includes('CNY 总可用') && text.includes('￥110.00'), 'menu shows the total balance per currency')
-  assert.ok(
-    text.includes('未过期赠金 ￥0.00 · 充值余额 ￥110.00'),
-    'menu splits granted and topped-up balance',
-  )
-  assert.ok(text.includes('可用：可调用'), 'menu reports whether the account can still call the API')
-  assert.ok(text.includes('更新于'), 'menu reports when the amount was confirmed')
-  assert.deepEqual(kvRows(panel).slice(4), [['CNY 总可用', '￥110.00']], 'the balance rows follow the price rows')
-  assert.ok(
-    text.indexOf('本会话综合单价') < text.indexOf('账户余额'),
-    'the balance block sits below the session blended price',
-  )
-  const refresh = panel.querySelector('.dsh-lwgu-refresh')
-  assert.ok(refresh !== null, 'menu offers a manual balance refresh')
-  assert.equal(refresh.textContent, '刷新', 'the refresh button is idle once the poll settled')
-  assert.equal(refresh.disabled, false, 'an idle refresh button is clickable')
-  // Matching build stamps are diagnostics, not content: they say nothing.
-  assert.ok(!text.includes('构建'), 'a matching host build puts no field in the panel')
-  assert.ok(!text.includes('不是同一份构建'), 'and no warning either')
+  // The panel is the blended price and nothing else: the account detail block
+  // (balances, granted/top-up split, "更新于", manual refresh) was removed, so
+  // none of its words or controls may come back.
+  assert.ok(!text.includes('账户余额'), 'no account-balance block')
+  assert.ok(!text.includes('总可用'), 'no per-currency total')
+  assert.ok(!text.includes('赠金') && !text.includes('充值'), 'no granted/top-up split')
+  assert.ok(!text.includes('更新于'), 'no confirmation timestamp')
+  assert.ok(panel.querySelector('.dsh-lwgu-refresh') === null, 'no manual refresh button')
   assert.ok(!text.includes('当前时段'), 'the panel shows no time-slot label')
 
   // Escape closes.
@@ -310,7 +325,7 @@ try {
   assert.ok(document.querySelector('.dsh-lwgu-panel') === null, 'Escape closes the menu')
   assert.ok(document.activeElement === button, 'closing returns focus to the badge')
 
-  // ── scenario 3: the badge and the panel follow the polled amount ─────────
+  // ── scenario 3: the badge follows the polled amount ──────────────────────
   answer = {
     ok: true,
     value: {
@@ -318,13 +333,13 @@ try {
       entries: [{ currency: 'CNY', totalBalance: '3.20', grantedBalance: '3.20', toppedUpBalance: '0.00' }],
     },
   }
-  const callsBeforeRefresh = balanceCalls
-  plugin.balance.refresh()
+  const callsBeforePoll = balanceCalls
+  await pollAgain()
   await waitFor(() => button.textContent === '余额 ￥3.20 ⚠', 'the new amount to reach the badge')
-  assert.ok(balanceCalls > callsBeforeRefresh, 'the refresh polls the route again')
+  assert.ok(balanceCalls > callsBeforePoll, 'the extra poll hits the route again')
   assert.equal(
     button.getAttribute('aria-label'),
-    '余额 ￥3.20 ⚠，查看综合单价与余额',
+    '余额 ￥3.20 ⚠，查看本会话综合单价',
     'the accessible name follows the amount, warning mark included',
   )
   assert.equal(container.querySelector('.dsh-lwgu-balance').getAttribute('data-tone'), 'low', 'a low balance is toned low')
@@ -332,37 +347,23 @@ try {
   button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await tick()
   const lowPanel = document.querySelector('.dsh-lwgu-panel')
-  assert.ok(lowPanel.textContent.includes('￥3.20'), 'the panel shows the new amount')
-  assert.equal(lowPanel.querySelector('.dsh-lwgu-bal-amount').getAttribute('data-tone'), 'low', 'the panel tones the low amount too')
+  assert.ok(lowPanel !== null, 'the panel still opens on a low balance')
+  assert.equal(lowPanel.getAttribute('aria-label'), '本会话综合单价', 'and its name does not depend on the amount')
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await tick()
 
   // Back above the threshold, so the next failure is a staleness question and
   // not the (higher-priority) low-balance one: a failure keeps the last good
-  // amount but marks it stale, and the panel explains it instead of blanking.
+  // amount but marks it stale instead of blanking the badge.
   answer = { ok: true, value: BALANCE_SNAPSHOT }
-  plugin.balance.refresh()
+  await pollAgain()
   await waitFor(() => button.textContent === '余额 ￥110.00', 'the restored amount to reach the badge')
   assert.equal(container.querySelector('.dsh-lwgu-balance').getAttribute('data-tone'), 'ok', 'a recovered poll is toned ok again')
 
   answer = { ok: false, error: { code: 'network', message: 'boom' } }
-  plugin.balance.refresh()
+  await pollAgain()
   await waitFor(() => button.textContent === '余额 ￥110.00 ⚠', 'the failure to flag the stale amount')
   assert.equal(container.querySelector('.dsh-lwgu-balance').getAttribute('data-tone'), 'stale', 'a stale amount is toned stale')
-  button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  await tick()
-  await waitFor(
-    () => document.querySelector('.dsh-lwgu-panel').textContent.includes('无法连接 DeepSeek（boom）'),
-    'the failure line to render in the panel',
-  )
-  // The last good amount is still shown next to the explanation.
-  assert.equal(
-    document.querySelector('.dsh-lwgu-panel .dsh-lwgu-bal-amount').textContent,
-    '￥110.00',
-    'the panel keeps the last good amount beside the failure line',
-  )
-  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  await tick()
 
   // ── the slot entry this bundle registers ─────────────────────────────────
   assert.deepEqual(plugin.inject, ['slots'], 'the capsule injects only the slot registry')
@@ -410,6 +411,31 @@ try {
     !bundleSource.includes('document.addEventListener("click"'),
     'no document click handler can close the panel on its own opening click',
   )
+
+  // ── D-5: the panel never outlives its anchor ─────────────────────────────
+  // The header row can collapse or the slot be swapped out while the panel is
+  // open. Everything placement measures then comes from a detached anchor, so the
+  // panel would sit clamped into the top-left corner with nothing under it; the
+  // shell must close instead. A `scroll` on `window` is what re-runs placement.
+  button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await tick()
+  assert.ok(document.querySelector('.dsh-lwgu-panel') !== null, 'the panel is open before the anchor goes away')
+  const anchor = container.querySelector('.dsh-liangwengu-anchor')
+  assert.ok(anchor !== null, 'the capsule renders the anchor the panel is placed against')
+  anchor.remove()
+  window.dispatchEvent(new window.Event('scroll'))
+  // `onClose` runs from the shell's layout effect, so the close is only visible
+  // after React has re-rendered.
+  await tick()
+  assert.equal(document.querySelector('.dsh-lwgu-panel'), null, 'a detached anchor closes the panel')
+  // The panel is a child of the anchor, so the query above would also be null if
+  // nothing had happened; `aria-expanded` is the state that only flips when the
+  // shell's `onClose` actually ran.
+  assert.equal(button.getAttribute('aria-expanded'), 'false', 'the capsule records the panel as closed')
+  // Hand the anchor back to its container so React's teardown can detach it the
+  // usual way: after the manual `remove()` the DOM no longer matched the tree
+  // React owns, and unmounting would report a phantom NotFoundError.
+  container.appendChild(anchor)
 } finally {
   installClock(null)
   for (const { root, container } of mounted) {
@@ -419,5 +445,5 @@ try {
   dom.window.close()
 }
 
-console.log('panel-balance test ok (balance badge follows the polled amount + tone, blended-price block for the session mix, balance detail block with refresh, no aria-live, two independent bundles, peak rate render)')
+console.log('panel-balance test ok (balance badge follows the polled amount + tone, blended-price block for the session mix, no account-detail block, no aria-live, two independent bundles, peak rate render, panel max-height/scroll (D-4), panel closes on a detached anchor (D-5))')
 clearTimeout(watchdog)

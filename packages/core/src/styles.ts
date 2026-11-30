@@ -105,6 +105,9 @@ export const STYLE = `
   }
   .dsh-lwgu-panel {
     position: fixed; z-index: 2147483000; box-sizing: border-box; width: 300px;
+    /* D-4: on a short viewport the panel scrolls its own body instead of having
+       its last row clipped off-screen by the placement clamp. */
+    max-height: calc(100vh - 24px); overflow: auto;
     padding: 12px 14px 14px; border-radius: 12px;
     background: var(--lwgu-panel-bg);
     border: 1px solid var(--lwgu-border);

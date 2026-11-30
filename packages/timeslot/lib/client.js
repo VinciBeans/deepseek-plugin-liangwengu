@@ -297,7 +297,11 @@ function PanelShell({ open, label, anchorRef, onClose, children }) {
     const place = () => {
       const anchor = anchorRef.current;
       const panel = panelRef.current;
-      if (anchor === null || panel === null) return;
+      if (anchor === null || !anchor.isConnected) {
+        onClose();
+        return;
+      }
+      if (panel === null) return;
       const rect = anchor.getBoundingClientRect();
       const margin = 12;
       const gap = 8;
@@ -318,7 +322,7 @@ function PanelShell({ open, label, anchorRef, onClose, children }) {
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, anchorRef]);
+  }, [open, anchorRef, onClose]);
   (0, import_react.useLayoutEffect)(() => {
     if (open) {
       if (restoreFocusRef.current === null) {
@@ -547,6 +551,9 @@ var STYLE = `
   }
   .dsh-lwgu-panel {
     position: fixed; z-index: 2147483000; box-sizing: border-box; width: 300px;
+    /* D-4: on a short viewport the panel scrolls its own body instead of having
+       its last row clipped off-screen by the placement clamp. */
+    max-height: calc(100vh - 24px); overflow: auto;
     padding: 12px 14px 14px; border-radius: 12px;
     background: var(--lwgu-panel-bg);
     border: 1px solid var(--lwgu-border);
@@ -687,7 +694,7 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
     )
   ] });
 }
-var BUILD_STAMP = "6dd2c3ea";
+var BUILD_STAMP = "6ef8bb48";
 var inject = ["slots"];
 function apply(ctx) {
   ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register({

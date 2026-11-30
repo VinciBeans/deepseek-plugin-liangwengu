@@ -48,7 +48,14 @@ export function PanelShell({ open, label, anchorRef, onClose, children }: PanelS
     const place = (): void => {
       const anchor = anchorRef.current
       const panel = panelRef.current
-      if (anchor === null || panel === null) return
+      // D-5: the anchor left the document (the header row collapsed, the slot was
+      // swapped out). Everything measured from it is then zero, so the panel would
+      // sit clamped into the top-left corner of the page with nothing under it.
+      if (anchor === null || !anchor.isConnected) {
+        onClose()
+        return
+      }
+      if (panel === null) return
       const rect = anchor.getBoundingClientRect()
       const margin = 12
       const gap = 8
@@ -69,7 +76,7 @@ export function PanelShell({ open, label, anchorRef, onClose, children }: PanelS
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [open, anchorRef])
+  }, [open, anchorRef, onClose])
 
   // Focus bookkeeping: the panel is non-modal, so focus is not trapped — but it
   // must enter the panel on open, or a keyboard user cannot reach its controls

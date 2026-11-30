@@ -11,7 +11,7 @@ type IndicatorProps = PropsRuntime<'conversation.session.header.utilities'>;
  */
 export declare function BalanceIndicator({ useProjection }: IndicatorProps): import("react/jsx-runtime").JSX.Element;
 export { activeRevision, cacheHitRate, canonicalModelId, compositePerYiTokens, costYuan, FALLBACK_MODEL_ID, formatBeijingDateTime, formatCompactTokens, formatHitRate, formatMoney, formatRate, LEGACY_MODEL_ALIASES, lookupPricing, nextRevision, OFFICIAL_MODELS, PRICING_SOURCE_URL, PRICING_UPDATED_AT, rateAt, tierLabel, totalTokens, } from '../../core/src/pricing';
-export { BALANCE_PATH, BUILD_STAMP, balance, balanceEmptyText, balanceErrorText, balanceTone, balanceUpdatedText, badgeBalanceText, buildMismatchText, createBalanceStore, currencySign, formatBalanceEntries, isBalanceLow, isEntryLow, jitteredDelayMs, nextPollDelayMs, } from './client/balance';
+export { BALANCE_PATH, BUILD_STAMP, balance, balanceTone, badgeBalanceText, createBalanceStore, isBalanceLow, jitteredDelayMs, nextPollDelayMs, } from './client/balance';
 /** Required services (cordis fiber inject): the slot registry. */
 export declare const inject: string[];
 /**

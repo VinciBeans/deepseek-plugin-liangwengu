@@ -1,5 +1,5 @@
 /**
- * The menu's second block: this session's blended unit price.
+ * The balance capsule's panel block: this session's blended unit price.
  *
  * The session's own `tokenUsage` bucket mix is priced under the tier in force,
  * so a session with a high cache-hit share lands nearer the cache-hit rate and a
@@ -102,8 +102,12 @@ export const CompositeSection = memo(function CompositeSection({
       )}
       {sessionModelId !== null && !sessionPriced && (
         <div className="dsh-lwgu-note">
-          当前模型 {sessionModelId} 不在官方价目表中，已改用 {activeEntry.label} 计价；
-          可点击上方模型行切换计价模型。
+          当前模型 {sessionModelId} 不在官方价目表中，已按 {activeEntry.label} 单价估算。
+        </div>
+      )}
+      {sessionModelId === null && (
+        <div className="dsh-lwgu-note">
+          本会话尚未选择模型，已按 {activeEntry.label} 单价估算。
         </div>
       )}
     </>
