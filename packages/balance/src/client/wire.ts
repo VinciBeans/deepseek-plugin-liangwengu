@@ -51,6 +51,9 @@ const TRANSPORT = 'transport'
 /** Browser-side code for an envelope whose payload does not match the contract. */
 const MALFORMED = 'malformed'
 
+/** What a wallet total must look like: a decimal string, exponent notation allowed. */
+const DECIMAL = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/
+
 /** What the host promises to clamp these to; the browser repeats it defensively. */
 const MIN_INTERVAL_MS = 1_000
 const MAX_INTERVAL_MS = 3_600_000
@@ -159,7 +162,9 @@ function snapshotOf(raw: unknown, now: number): BalanceSnapshot {
   for (const candidate of value.entries as readonly unknown[]) {
     const entry = candidate as { readonly currency?: unknown; readonly total?: unknown } | null
     if (entry === null || typeof entry !== 'object') throw failure(MALFORMED, 'route response entries are malformed')
-    if (typeof entry.currency !== 'string' || typeof entry.total !== 'string') {
+    // A string is not enough: the wire contract says *decimal* string, and an
+    // empty or non-numeric one would otherwise reach the badge as-is.
+    if (typeof entry.currency !== 'string' || typeof entry.total !== 'string' || !DECIMAL.test(entry.total)) {
       throw failure(MALFORMED, 'route response entries are malformed')
     }
     entries.push({ currency: entry.currency, total: entry.total })

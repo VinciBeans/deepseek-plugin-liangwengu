@@ -122,6 +122,28 @@ assert.equal(BALANCE_PATH, '/api/liangwengu-balance.balance')
   })
   assert.equal((await failureOf(() => numeric.fetch(1))).code, 'malformed')
 
+  // A string that is not a decimal is just as broken: `""` and `" 1 "` would
+  // otherwise reach the badge verbatim, and invariant 2 says the wire carries a
+  // decimal string, not merely a string.
+  for (const total of ['', ' ', 'abc', ' 1 ', '1.2.3', '0x10']) {
+    const nonDecimal = createApikeyTransport({
+      post: async () => ({
+        ok: true,
+        value: {
+          source: 'apikey',
+          isAvailable: true,
+          entries: [{ currency: 'CNY', total }],
+          fetchedAt: 1,
+        },
+      }),
+    })
+    assert.equal(
+      (await failureOf(() => nonDecimal.fetch(1))).code,
+      'malformed',
+      `a total of ${JSON.stringify(total)} is not a decimal`,
+    )
+  }
+
   const badEntries = createApikeyTransport({
     post: async () => ({ ok: true, value: { source: 'apikey', isAvailable: true, entries: 'nope', fetchedAt: 1 } }),
   })

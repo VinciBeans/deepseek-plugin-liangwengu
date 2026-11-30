@@ -780,6 +780,7 @@ var BALANCE_PATH = "/api/liangwengu-balance.balance";
 var HOST_MISSING = "host-missing";
 var TRANSPORT = "transport";
 var MALFORMED = "malformed";
+var DECIMAL3 = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
 var MIN_INTERVAL_MS = 1e3;
 var MAX_INTERVAL_MS = 36e5;
 var MIN_ACCOUNT_INTERVAL_MS = 15e3;
@@ -842,7 +843,7 @@ function snapshotOf(raw, now) {
   for (const candidate of value.entries) {
     const entry = candidate;
     if (entry === null || typeof entry !== "object") throw failure2(MALFORMED, "route response entries are malformed");
-    if (typeof entry.currency !== "string" || typeof entry.total !== "string") {
+    if (typeof entry.currency !== "string" || typeof entry.total !== "string" || !DECIMAL3.test(entry.total)) {
       throw failure2(MALFORMED, "route response entries are malformed");
     }
     entries.push({ currency: entry.currency, total: entry.total });
@@ -1202,7 +1203,7 @@ var STYLE = `
 
 // packages/balance/src/client.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
-var BUILD_STAMP = "9e2aaccd";
+var BUILD_STAMP = "569d0416";
 async function post(path, body) {
   const response = await fetch(path, {
     method: "POST",
