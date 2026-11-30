@@ -23,12 +23,12 @@
  * DeepSeek price table. Clicking anywhere outside the badge or the menu, or
  * pressing Escape, closes it.
  *
- * This module owns the badge, the panel shell (placement, focus, dismissal) and
- * the plugin body; the slot arithmetic lives in `time-slot.ts`, the price table
- * in `pricing.ts`, the menu block in its own component, and the stylesheet in
- * `styles.ts`.
+ * This module owns the badge and the plugin body; the panel shell it opens
+ * (placement, focus, dismissal) is shared in `packages/core/src/PanelShell.tsx`,
+ * the slot arithmetic lives in `time-slot.ts`, the price table in `pricing.ts`,
+ * the menu block in its own component, and the stylesheet in `styles.ts`.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pull the `slots` service declaration (Context augmentation) from
 // ui-renderer and the SlotMap merges declaring the conversation header slots
@@ -54,6 +54,7 @@ import {
   getSlotRemaining,
   tierOf,
 } from '../../core/src/time-slot'
+import { PanelShell } from '../../core/src/PanelShell'
 import { PricingTable } from '../../core/src/PricingTable'
 import { STYLE } from '../../core/src/styles'
 
@@ -73,11 +74,7 @@ export function TimeSlotIndicator({ useProjection, sessionId }: IndicatorProps) 
   const [now, setNow] = useState(() => new Date())
   const [open, setOpen] = useState(false)
   const [pickedModelId, setPickedModelId] = useState<string | null>(null)
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const anchorRef = useRef<HTMLDivElement | null>(null)
-  const panelRef = useRef<HTMLDivElement | null>(null)
-  /** Element focus returns to when the menu closes; null while it is closed. */
-  const restoreFocusRef = useRef<HTMLElement | null>(null)
 
   // A pricing model picked for one Session must not leak into the next one.
   useEffect(() => { setPickedModelId(null) }, [sessionId])
@@ -99,87 +96,6 @@ export function TimeSlotIndicator({ useProjection, sessionId }: IndicatorProps) 
     return () => window.clearTimeout(timer)
   }, [])
 
-  // Place the fixed-position panel under the badge, clamped into the viewport;
-  // the first pass runs unpositioned (hidden) so its own size is measured.
-  // DSH keeps portal-free `position: fixed` descendants working (no ancestor
-  // transform / container-type), so no portal is needed here.
-  useLayoutEffect(() => {
-    if (!open) {
-      setPos(null)
-      return
-    }
-    const place = (): void => {
-      const anchor = anchorRef.current
-      const panel = panelRef.current
-      if (anchor === null || panel === null) return
-      const rect = anchor.getBoundingClientRect()
-      const margin = 12
-      const gap = 8
-      const left = Math.min(
-        Math.max(margin, rect.right - panel.offsetWidth),
-        window.innerWidth - panel.offsetWidth - margin,
-      )
-      let top = rect.bottom + gap
-      if (top + panel.offsetHeight > window.innerHeight - margin) {
-        top = Math.max(margin, rect.top - gap - panel.offsetHeight)
-      }
-      setPos({ left, top })
-    }
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [open])
-
-  // Focus bookkeeping: the menu is a NON-modal dialog (the page behind stays
-  // usable and an outside click closes it), so focus is not trapped — but it
-  // must enter the panel on open, or a keyboard user cannot reach the panel's
-  // controls without tabbing through the whole page first, and it must come
-  // back to the badge on close.
-  useLayoutEffect(() => {
-    if (open) {
-      if (restoreFocusRef.current === null) {
-        const active = document.activeElement
-        restoreFocusRef.current = active instanceof HTMLElement ? active : null
-      }
-      return
-    }
-    const target = restoreFocusRef.current
-    restoreFocusRef.current = null
-    if (target !== null && document.contains(target)) target.focus()
-  }, [open])
-
-  // The panel starts hidden (it has no measured position yet), and a hidden
-  // element cannot take focus — so focus waits for the placement pass above to
-  // publish a position, which lands in the very next render.
-  useLayoutEffect(() => {
-    if (open && pos !== null) panelRef.current?.focus()
-  }, [open, pos])
-
-  // Outside pointerdown and Escape close, exactly as DSH's own stat dialog.
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as Node | null
-      if (target === null) return
-      if (anchorRef.current?.contains(target) === true) return
-      if (panelRef.current?.contains(target) === true) return
-      setOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
-
   const label = getSlotLabel(now)
   const countdown = formatCountdown(getSlotRemaining(now))
   const tier = tierOf(now)
@@ -200,6 +116,7 @@ export function TimeSlotIndicator({ useProjection, sessionId }: IndicatorProps) 
   const revision = activeRevision(activeEntry.pricing, now.getTime())
 
   const onPickModel = useCallback((modelId: string) => { setPickedModelId(modelId) }, [])
+  const close = useCallback(() => { setOpen(false) }, [])
 
   return (
     <div ref={anchorRef} className="dsh-liangwengu-anchor">
@@ -225,27 +142,19 @@ export function TimeSlotIndicator({ useProjection, sessionId }: IndicatorProps) 
           button every second); this live region announces label changes at
           slot boundaries. */}
       <span className="dsh-lwgu-sr" aria-live="polite">{label}</span>
-      {open && (
-        <div
-          ref={panelRef}
-          className="dsh-lwgu-panel"
-          role="dialog"
-          aria-label="DeepSeek 官方定价"
-          tabIndex={-1}
-          style={{
-            left: pos?.left ?? 0,
-            top: pos?.top ?? 0,
-            visibility: pos === null ? 'hidden' : 'visible',
-          }}
-        >
-          <PricingTable
-            revision={revision}
-            tier={tier}
-            activeModelId={activeModelId}
-            onPick={onPickModel}
-          />
-        </div>
-      )}
+      <PanelShell
+        open={open}
+        label="DeepSeek 官方定价"
+        anchorRef={anchorRef}
+        onClose={close}
+      >
+        <PricingTable
+          revision={revision}
+          tier={tier}
+          activeModelId={activeModelId}
+          onPick={onPickModel}
+        />
+      </PanelShell>
     </div>
   )
 }

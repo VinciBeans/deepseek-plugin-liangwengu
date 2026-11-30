@@ -62,7 +62,7 @@ __export(client_exports, {
   totalTokens: () => totalTokens
 });
 module.exports = __toCommonJS(client_exports);
-var import_react3 = require("react");
+var import_react4 = require("react");
 
 // packages/core/src/pricing.ts
 function tierLabel(tier) {
@@ -253,7 +253,7 @@ function tierOf(date) {
 
 // packages/balance/src/client/balance.ts
 var BALANCE_PATH = "/api/liangwengu.balance";
-var BUILD_STAMP = "d3af49a8";
+var BUILD_STAMP = "aa7d2238";
 var DEFAULT_INTERVAL_MS = 5e3;
 var DEFAULT_LOW_BALANCE_THRESHOLD = 10;
 var MAX_BACKOFF_TIER = 3;
@@ -596,6 +596,96 @@ var CompositeSection = (0, import_react2.memo)(function CompositeSection2({
   ] });
 });
 
+// packages/core/src/PanelShell.tsx
+var import_react3 = require("react");
+var import_jsx_runtime3 = require("react/jsx-runtime");
+function PanelShell({ open, label, anchorRef, onClose, children }) {
+  const [pos, setPos] = (0, import_react3.useState)(null);
+  const panelRef = (0, import_react3.useRef)(null);
+  const restoreFocusRef = (0, import_react3.useRef)(null);
+  (0, import_react3.useLayoutEffect)(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    const place = () => {
+      const anchor = anchorRef.current;
+      const panel = panelRef.current;
+      if (anchor === null || panel === null) return;
+      const rect = anchor.getBoundingClientRect();
+      const margin = 12;
+      const gap = 8;
+      const left = Math.min(
+        Math.max(margin, rect.right - panel.offsetWidth),
+        window.innerWidth - panel.offsetWidth - margin
+      );
+      let top = rect.bottom + gap;
+      if (top + panel.offsetHeight > window.innerHeight - margin) {
+        top = Math.max(margin, rect.top - gap - panel.offsetHeight);
+      }
+      setPos({ left, top });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, anchorRef]);
+  (0, import_react3.useLayoutEffect)(() => {
+    if (open) {
+      if (restoreFocusRef.current === null) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement ? active : null;
+      }
+      return;
+    }
+    const target = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (target !== null && document.contains(target)) target.focus();
+  }, [open]);
+  (0, import_react3.useLayoutEffect)(() => {
+    if (open && pos !== null) panelRef.current?.focus();
+  }, [open, pos]);
+  (0, import_react3.useEffect)(() => {
+    if (!open) return;
+    const onPointerDown = (event) => {
+      const target = event.target;
+      if (target === null) return;
+      if (anchorRef.current?.contains(target) === true) return;
+      if (panelRef.current?.contains(target) === true) return;
+      onClose();
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, anchorRef, onClose]);
+  if (!open) return null;
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+    "div",
+    {
+      ref: panelRef,
+      className: "dsh-lwgu-panel",
+      role: "dialog",
+      "aria-label": label,
+      tabIndex: -1,
+      style: {
+        left: pos?.left ?? 0,
+        top: pos?.top ?? 0,
+        visibility: pos === null ? "hidden" : "visible"
+      },
+      children
+    }
+  );
+}
+
 // packages/core/src/styles.ts
 var STYLE = `
   .dsh-liangwengu-anchor { display: inline-flex; flex: none; position: relative; }
@@ -750,15 +840,12 @@ var STYLE = `
 `;
 
 // packages/balance/src/client.tsx
-var import_jsx_runtime3 = require("react/jsx-runtime");
+var import_jsx_runtime4 = require("react/jsx-runtime");
 function BalanceIndicator({ useProjection }) {
-  const [open, setOpen] = (0, import_react3.useState)(false);
-  const [pos, setPos] = (0, import_react3.useState)(null);
-  const anchorRef = (0, import_react3.useRef)(null);
-  const panelRef = (0, import_react3.useRef)(null);
-  const restoreFocusRef = (0, import_react3.useRef)(null);
-  const [balanceState, setBalanceState] = (0, import_react3.useState)(() => balance.getSnapshot());
-  (0, import_react3.useEffect)(() => {
+  const [open, setOpen] = (0, import_react4.useState)(false);
+  const anchorRef = (0, import_react4.useRef)(null);
+  const [balanceState, setBalanceState] = (0, import_react4.useState)(() => balance.getSnapshot());
+  (0, import_react4.useEffect)(() => {
     setBalanceState(balance.getSnapshot());
     const unsubscribe = balance.subscribe(() => {
       setBalanceState(balance.getSnapshot());
@@ -769,70 +856,6 @@ function BalanceIndicator({ useProjection }) {
       release();
     };
   }, []);
-  (0, import_react3.useLayoutEffect)(() => {
-    if (!open) {
-      setPos(null);
-      return;
-    }
-    const place = () => {
-      const anchor = anchorRef.current;
-      const panel = panelRef.current;
-      if (anchor === null || panel === null) return;
-      const rect = anchor.getBoundingClientRect();
-      const margin = 12;
-      const gap = 8;
-      const left = Math.min(
-        Math.max(margin, rect.right - panel.offsetWidth),
-        window.innerWidth - panel.offsetWidth - margin
-      );
-      let top = rect.bottom + gap;
-      if (top + panel.offsetHeight > window.innerHeight - margin) {
-        top = Math.max(margin, rect.top - gap - panel.offsetHeight);
-      }
-      setPos({ left, top });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [open]);
-  (0, import_react3.useLayoutEffect)(() => {
-    if (open) {
-      if (restoreFocusRef.current === null) {
-        const active = document.activeElement;
-        restoreFocusRef.current = active instanceof HTMLElement ? active : null;
-      }
-      return;
-    }
-    const target = restoreFocusRef.current;
-    restoreFocusRef.current = null;
-    if (target !== null && document.contains(target)) target.focus();
-  }, [open]);
-  (0, import_react3.useLayoutEffect)(() => {
-    if (open && pos !== null) panelRef.current?.focus();
-  }, [open, pos]);
-  (0, import_react3.useEffect)(() => {
-    if (!open) return;
-    const onPointerDown = (event) => {
-      const target = event.target;
-      if (target === null) return;
-      if (anchorRef.current?.contains(target) === true) return;
-      if (panelRef.current?.contains(target) === true) return;
-      setOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
   const now = /* @__PURE__ */ new Date();
   const tier = tierOf(now);
   const usage = useProjection("tokenUsage");
@@ -842,12 +865,15 @@ function BalanceIndicator({ useProjection }) {
   const activeModelId = sessionPricedId ?? FALLBACK_MODEL_ID;
   const activeEntry = OFFICIAL_MODELS.find((entry) => entry.id === activeModelId) ?? OFFICIAL_MODELS[0];
   const revision = activeRevision(activeEntry.pricing, now.getTime());
-  const onRefreshBalance = (0, import_react3.useCallback)(() => {
+  const onRefreshBalance = (0, import_react4.useCallback)(() => {
     balance.refresh();
   }, []);
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { ref: anchorRef, className: "dsh-liangwengu-anchor", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("style", { children: STYLE }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+  const close = (0, import_react4.useCallback)(() => {
+    setOpen(false);
+  }, []);
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { ref: anchorRef, className: "dsh-liangwengu-anchor", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("style", { children: STYLE }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
       "button",
       {
         type: "button",
@@ -858,27 +884,21 @@ function BalanceIndicator({ useProjection }) {
         onClick: () => {
           setOpen((current) => !current);
         },
-        children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-lwgu-balance", "data-tone": balanceTone(balanceState), children: [
+        children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dsh-lwgu-balance", "data-tone": balanceTone(balanceState), children: [
           "\u4F59\u989D ",
           badgeBalanceText(balanceState)
         ] })
       }
     ),
-    open && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
-      "div",
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+      PanelShell,
       {
-        ref: panelRef,
-        className: "dsh-lwgu-panel",
-        role: "dialog",
-        "aria-label": "\u7EFC\u5408\u5355\u4EF7\u4E0E\u8D26\u6237\u4F59\u989D",
-        tabIndex: -1,
-        style: {
-          left: pos?.left ?? 0,
-          top: pos?.top ?? 0,
-          visibility: pos === null ? "hidden" : "visible"
-        },
+        open,
+        label: "\u7EFC\u5408\u5355\u4EF7\u4E0E\u8D26\u6237\u4F59\u989D",
+        anchorRef,
+        onClose: close,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
             CompositeSection,
             {
               usage,
@@ -888,8 +908,8 @@ function BalanceIndicator({ useProjection }) {
               sessionModelId
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-lwgu-rule" }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(BalanceSection, { state: balanceState, onRefresh: onRefreshBalance })
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-lwgu-rule" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(BalanceSection, { state: balanceState, onRefresh: onRefreshBalance })
         ]
       }
     )

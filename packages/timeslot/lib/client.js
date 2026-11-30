@@ -56,7 +56,7 @@ __export(client_exports, {
   totalTokens: () => totalTokens
 });
 module.exports = __toCommonJS(client_exports);
-var import_react2 = require("react");
+var import_react3 = require("react");
 
 // packages/core/src/pricing.ts
 function tierLabel(tier) {
@@ -282,22 +282,112 @@ function formatCountdown(totalSeconds) {
   return days > 0 ? `${days}\u5929 ${time}` : time;
 }
 
-// packages/core/src/PricingTable.tsx
+// packages/core/src/PanelShell.tsx
 var import_react = require("react");
 var import_jsx_runtime = require("react/jsx-runtime");
-var PricingTable = (0, import_react.memo)(function PricingTable2({
+function PanelShell({ open, label, anchorRef, onClose, children }) {
+  const [pos, setPos] = (0, import_react.useState)(null);
+  const panelRef = (0, import_react.useRef)(null);
+  const restoreFocusRef = (0, import_react.useRef)(null);
+  (0, import_react.useLayoutEffect)(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    const place = () => {
+      const anchor = anchorRef.current;
+      const panel = panelRef.current;
+      if (anchor === null || panel === null) return;
+      const rect = anchor.getBoundingClientRect();
+      const margin = 12;
+      const gap = 8;
+      const left = Math.min(
+        Math.max(margin, rect.right - panel.offsetWidth),
+        window.innerWidth - panel.offsetWidth - margin
+      );
+      let top = rect.bottom + gap;
+      if (top + panel.offsetHeight > window.innerHeight - margin) {
+        top = Math.max(margin, rect.top - gap - panel.offsetHeight);
+      }
+      setPos({ left, top });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, anchorRef]);
+  (0, import_react.useLayoutEffect)(() => {
+    if (open) {
+      if (restoreFocusRef.current === null) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement ? active : null;
+      }
+      return;
+    }
+    const target = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (target !== null && document.contains(target)) target.focus();
+  }, [open]);
+  (0, import_react.useLayoutEffect)(() => {
+    if (open && pos !== null) panelRef.current?.focus();
+  }, [open, pos]);
+  (0, import_react.useEffect)(() => {
+    if (!open) return;
+    const onPointerDown = (event) => {
+      const target = event.target;
+      if (target === null) return;
+      if (anchorRef.current?.contains(target) === true) return;
+      if (panelRef.current?.contains(target) === true) return;
+      onClose();
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, anchorRef, onClose]);
+  if (!open) return null;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    "div",
+    {
+      ref: panelRef,
+      className: "dsh-lwgu-panel",
+      role: "dialog",
+      "aria-label": label,
+      tabIndex: -1,
+      style: {
+        left: pos?.left ?? 0,
+        top: pos?.top ?? 0,
+        visibility: pos === null ? "hidden" : "visible"
+      },
+      children
+    }
+  );
+}
+
+// packages/core/src/PricingTable.tsx
+var import_react2 = require("react");
+var import_jsx_runtime2 = require("react/jsx-runtime");
+var PricingTable = (0, import_react2.memo)(function PricingTable2({
   revision,
   tier,
   activeModelId,
   onPick
 }) {
   const at = revision.effectiveFrom;
-  const rows = (0, import_react.useMemo)(() => OFFICIAL_MODELS.map((entry) => ({
+  const rows = (0, import_react2.useMemo)(() => OFFICIAL_MODELS.map((entry) => ({
     id: entry.id,
     name: entry.label,
     rate: rateAt(activeRevision(entry.pricing, at), tier)
   })), [at, tier]);
-  const upcoming = (0, import_react.useMemo)(() => {
+  const upcoming = (0, import_react2.useMemo)(() => {
     const groups = /* @__PURE__ */ new Map();
     for (const entry of OFFICIAL_MODELS) {
       const next = nextRevision(entry.pricing, at);
@@ -306,24 +396,24 @@ var PricingTable = (0, import_react.memo)(function PricingTable2({
     }
     return [...groups];
   }, [at]);
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-lwgu-title", children: "DeepSeek \u5B98\u65B9\u5B9A\u4EF7" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-lwgu-tier", children: tierLabel(tier) })
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-lwgu-title", children: "DeepSeek \u5B98\u65B9\u5B9A\u4EF7" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-lwgu-tier", children: tierLabel(tier) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-sub", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-sub", children: [
       "\u5143 / \u767E\u4E07 tokens \xB7 ",
       revision.effectiveFrom === 0 ? `\u4EF7\u76EE\u8868\u66F4\u65B0\u4E8E ${PRICING_UPDATED_AT}` : `${formatBeijingDateTime(revision.effectiveFrom)} \u8D77\u751F\u6548`
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-lwgu-rule" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-grid", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-grid-head", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6A21\u578B" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7F13\u5B58\u547D\u4E2D" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u672A\u547D\u4E2D" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8F93\u51FA" })
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-lwgu-rule" }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-grid", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-grid-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u6A21\u578B" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u7F13\u5B58\u547D\u4E2D" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u672A\u547D\u4E2D" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u8F93\u51FA" })
       ] }),
-      rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
         "button",
         {
           type: "button",
@@ -333,16 +423,16 @@ var PricingTable = (0, import_react.memo)(function PricingTable2({
             onPick(row.id);
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: row.name }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatRate(row.rate.cacheHit) }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatRate(row.rate.cacheMiss) }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatRate(row.rate.output) })
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: row.name }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: formatRate(row.rate.cacheHit) }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: formatRate(row.rate.cacheMiss) }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: formatRate(row.rate.output) })
           ]
         },
         row.id
       ))
     ] }),
-    upcoming.map(([next, names]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-lwgu-note", children: [
+    upcoming.map(([next, names]) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-lwgu-note", children: [
       formatBeijingDateTime(next.effectiveFrom),
       " \u8D77 ",
       names.join(" / "),
@@ -513,19 +603,16 @@ var STYLE = `
 `;
 
 // packages/timeslot/src/client.tsx
-var import_jsx_runtime2 = require("react/jsx-runtime");
+var import_jsx_runtime3 = require("react/jsx-runtime");
 function TimeSlotIndicator({ useProjection, sessionId }) {
-  const [now, setNow] = (0, import_react2.useState)(() => /* @__PURE__ */ new Date());
-  const [open, setOpen] = (0, import_react2.useState)(false);
-  const [pickedModelId, setPickedModelId] = (0, import_react2.useState)(null);
-  const [pos, setPos] = (0, import_react2.useState)(null);
-  const anchorRef = (0, import_react2.useRef)(null);
-  const panelRef = (0, import_react2.useRef)(null);
-  const restoreFocusRef = (0, import_react2.useRef)(null);
-  (0, import_react2.useEffect)(() => {
+  const [now, setNow] = (0, import_react3.useState)(() => /* @__PURE__ */ new Date());
+  const [open, setOpen] = (0, import_react3.useState)(false);
+  const [pickedModelId, setPickedModelId] = (0, import_react3.useState)(null);
+  const anchorRef = (0, import_react3.useRef)(null);
+  (0, import_react3.useEffect)(() => {
     setPickedModelId(null);
   }, [sessionId]);
-  (0, import_react2.useEffect)(() => {
+  (0, import_react3.useEffect)(() => {
     let timer;
     const scheduleNextTick = () => {
       const delay = Math.max(50, 1e3 - (/* @__PURE__ */ new Date()).getMilliseconds());
@@ -537,87 +624,26 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
     scheduleNextTick();
     return () => window.clearTimeout(timer);
   }, []);
-  (0, import_react2.useLayoutEffect)(() => {
-    if (!open) {
-      setPos(null);
-      return;
-    }
-    const place = () => {
-      const anchor = anchorRef.current;
-      const panel = panelRef.current;
-      if (anchor === null || panel === null) return;
-      const rect = anchor.getBoundingClientRect();
-      const margin = 12;
-      const gap = 8;
-      const left = Math.min(
-        Math.max(margin, rect.right - panel.offsetWidth),
-        window.innerWidth - panel.offsetWidth - margin
-      );
-      let top = rect.bottom + gap;
-      if (top + panel.offsetHeight > window.innerHeight - margin) {
-        top = Math.max(margin, rect.top - gap - panel.offsetHeight);
-      }
-      setPos({ left, top });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [open]);
-  (0, import_react2.useLayoutEffect)(() => {
-    if (open) {
-      if (restoreFocusRef.current === null) {
-        const active = document.activeElement;
-        restoreFocusRef.current = active instanceof HTMLElement ? active : null;
-      }
-      return;
-    }
-    const target = restoreFocusRef.current;
-    restoreFocusRef.current = null;
-    if (target !== null && document.contains(target)) target.focus();
-  }, [open]);
-  (0, import_react2.useLayoutEffect)(() => {
-    if (open && pos !== null) panelRef.current?.focus();
-  }, [open, pos]);
-  (0, import_react2.useEffect)(() => {
-    if (!open) return;
-    const onPointerDown = (event) => {
-      const target = event.target;
-      if (target === null) return;
-      if (anchorRef.current?.contains(target) === true) return;
-      if (panelRef.current?.contains(target) === true) return;
-      setOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
   const label = getSlotLabel(now);
   const countdown = formatCountdown(getSlotRemaining(now));
   const tier = tierOf(now);
   const peak = tier === "peak";
-  const countdownId = (0, import_react2.useId)();
+  const countdownId = (0, import_react3.useId)();
   const modelSelection = useProjection("modelSelection");
   const sessionModelId = modelSelection?.next?.model ?? modelSelection?.lastUsed?.model ?? null;
   const sessionPricedId = canonicalModelId(sessionModelId);
   const activeModelId = pickedModelId ?? sessionPricedId ?? FALLBACK_MODEL_ID;
   const activeEntry = OFFICIAL_MODELS.find((entry) => entry.id === activeModelId) ?? OFFICIAL_MODELS[0];
   const revision = activeRevision(activeEntry.pricing, now.getTime());
-  const onPickModel = (0, import_react2.useCallback)((modelId) => {
+  const onPickModel = (0, import_react3.useCallback)((modelId) => {
     setPickedModelId(modelId);
   }, []);
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { ref: anchorRef, className: "dsh-liangwengu-anchor", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("style", { children: STYLE }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+  const close = (0, import_react3.useCallback)(() => {
+    setOpen(false);
+  }, []);
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { ref: anchorRef, className: "dsh-liangwengu-anchor", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("style", { children: STYLE }),
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
       "button",
       {
         type: "button",
@@ -630,31 +656,25 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
           setOpen((current) => !current);
         },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-lwgu-dot", "data-peak": peak ? "true" : "false" }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: label }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-lwgu-sep", "aria-hidden": "true", children: "\xB7" }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dsh-lwgu-countdown", id: countdownId, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-lwgu-dot", "data-peak": peak ? "true" : "false" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: label }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-lwgu-sep", "aria-hidden": "true", children: "\xB7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-lwgu-countdown", id: countdownId, children: [
             "\u5269\u4F59 ",
             countdown
           ] })
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-lwgu-sr", "aria-live": "polite", children: label }),
-    open && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-      "div",
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-lwgu-sr", "aria-live": "polite", children: label }),
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      PanelShell,
       {
-        ref: panelRef,
-        className: "dsh-lwgu-panel",
-        role: "dialog",
-        "aria-label": "DeepSeek \u5B98\u65B9\u5B9A\u4EF7",
-        tabIndex: -1,
-        style: {
-          left: pos?.left ?? 0,
-          top: pos?.top ?? 0,
-          visibility: pos === null ? "hidden" : "visible"
-        },
-        children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        open,
+        label: "DeepSeek \u5B98\u65B9\u5B9A\u4EF7",
+        anchorRef,
+        onClose: close,
+        children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
           PricingTable,
           {
             revision,
@@ -667,7 +687,7 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
     )
   ] });
 }
-var BUILD_STAMP = "0a03482e";
+var BUILD_STAMP = "6dd2c3ea";
 var inject = ["slots"];
 function apply(ctx) {
   ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register({
