@@ -1,3 +1,29 @@
+/**
+ * 梁文谷 — node half.
+ *
+ * Two jobs:
+ *   1. the empty body that puts this package on the host cordis tree;
+ *   2. the account-balance channel behind the browser half's badge line and
+ *      detail menu.
+ *
+ * The channel is one exact Fetch route on Connection's shared `/api` carrier
+ * (`POST /api/liangwengu-balance.balance`). Connection applies the deployment's
+ * Host/Origin fence and browser authentication before the handler runs. The
+ * route always answers HTTP 200: a failure is a code in the body, not a status,
+ * so the browser half can tell "no key configured" from "route missing" (404).
+ *
+ * A `{ "probe": true }` body only answers the configuration snapshot, so the
+ * browser half can follow the host's knobs without spending an upstream query.
+ * Any other body is an apikey query, shared by every tab through a short
+ * coalescing window.
+ *
+ * The API key is resolved per request through DSH's credential seam (the same
+ * chain the DeepSeek model adapter uses), so a key stored or rotated in the web
+ * Models page reaches the next poll. The key never crosses the wire: only the
+ * balance snapshot does. A profile without a Connection service (headless)
+ * leaves the plugin inactive.
+ */
+import Schema from 'schemastery';
 import { PUBLIC_BASE_URL } from './host/balance-api';
 export { PUBLIC_BASE_URL };
 export declare const inject: string[];
@@ -24,6 +50,36 @@ export interface PluginConfig {
 }
 /** What the browser half sees after defaults and clamping. */
 type ResolvedConfig = Required<PluginConfig>;
+/**
+ * Row config schema. Declaring `Config` is what makes the plugin page render a
+ * settings form for the row — without it the row can still be switched on and
+ * off, but the two halves have no per-half switch to show.
+ *
+ * Defaults and ranges are repeated here and in `resolveConfig`: this schema is
+ * the form's contract, `resolveConfig` is the runtime's guard, and both must
+ * agree field by field.
+ */
+export declare const Config: Schema<Schemastery.ObjectS<{
+    showTimeslot: Schema<boolean, boolean>;
+    showBalance: Schema<boolean, boolean>;
+    mode: Schema<"apikey" | "account" | "auto", "apikey" | "account" | "auto">;
+    intervalMs: Schema<number, number>;
+    accountIntervalMs: Schema<number, number>;
+    accountRetryMs: Schema<number, number>;
+    lowBalanceThreshold: Schema<number, number>;
+    apiKeyEnv: Schema<string, string>;
+    baseUrl: Schema<string, string>;
+}>, Schemastery.ObjectT<{
+    showTimeslot: Schema<boolean, boolean>;
+    showBalance: Schema<boolean, boolean>;
+    mode: Schema<"apikey" | "account" | "auto", "apikey" | "account" | "auto">;
+    intervalMs: Schema<number, number>;
+    accountIntervalMs: Schema<number, number>;
+    accountRetryMs: Schema<number, number>;
+    lowBalanceThreshold: Schema<number, number>;
+    apiKeyEnv: Schema<string, string>;
+    baseUrl: Schema<string, string>;
+}>>;
 /** Source-identity stamp of this host build; see `src/stamp.d.ts`. */
 export declare const BUILD_STAMP: string;
 /** This plugin's exact route below Connection's `/api` carrier. */

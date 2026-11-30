@@ -23,12 +23,15 @@
  * balance snapshot does. A profile without a Connection service (headless)
  * leaves the plugin inactive.
  */
+import Schema from 'schemastery'
 import { fromApiKeyBalance, type BalanceSnapshot } from '../../core/src/snapshot'
 import { BalanceError, PUBLIC_BASE_URL, fetchBalance } from './host/balance-api'
 
 export { PUBLIC_BASE_URL }
 
 export const inject = ['connection']
+
+
 
 /** Plugin entry config; every field is optional and has a default. */
 export interface PluginConfig {
@@ -65,6 +68,27 @@ const MIN_ACCOUNT_INTERVAL_MS = 15_000
 const DEFAULT_ACCOUNT_RETRY_MS = 600_000
 const MIN_ACCOUNT_RETRY_MS = 60_000
 const DEFAULT_LOW_BALANCE_THRESHOLD = 10
+
+/**
+ * Row config schema. Declaring `Config` is what makes the plugin page render a
+ * settings form for the row — without it the row can still be switched on and
+ * off, but the two halves have no per-half switch to show.
+ *
+ * Defaults and ranges are repeated here and in `resolveConfig`: this schema is
+ * the form's contract, `resolveConfig` is the runtime's guard, and both must
+ * agree field by field.
+ */
+export const Config = Schema.object({
+  showTimeslot: Schema.boolean().default(true).description('显示峰谷时段胶囊与价目表面板'),
+  showBalance: Schema.boolean().default(true).description('显示余额胶囊与综合单价面板'),
+  mode: Schema.union(['auto', 'account', 'apikey']).default('auto').description('余额读取路径；固定模式下不回落'),
+  intervalMs: Schema.number().min(MIN_INTERVAL_MS).max(MAX_INTERVAL_MS).default(DEFAULT_INTERVAL_MS).description('API key 与配置刷新节奏（毫秒）'),
+  accountIntervalMs: Schema.number().min(MIN_ACCOUNT_INTERVAL_MS).max(MAX_INTERVAL_MS).default(DEFAULT_ACCOUNT_INTERVAL_MS).description('账号余额刷新节奏（毫秒）'),
+  accountRetryMs: Schema.number().min(MIN_ACCOUNT_RETRY_MS).max(MAX_INTERVAL_MS).default(DEFAULT_ACCOUNT_RETRY_MS).description('登出/不可用后的复探间隔（毫秒）'),
+  lowBalanceThreshold: Schema.number().min(0).default(DEFAULT_LOW_BALANCE_THRESHOLD).description('低于该金额时胶囊转警示色'),
+  apiKeyEnv: Schema.string().default('DEEPSEEK_API_KEY').description('宿主读取 API key 的环境变量名'),
+  baseUrl: Schema.string().default(PUBLIC_BASE_URL).description('余额接口基址'),
+})
 const DEFAULT_API_KEY_ENV = 'DEEPSEEK_API_KEY'
 const DEFAULT_TIMEOUT_MS = 10_000
 

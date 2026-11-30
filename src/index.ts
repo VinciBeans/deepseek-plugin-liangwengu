@@ -14,6 +14,7 @@
 export {
   BALANCE_PATH,
   BUILD_STAMP,
+  Config,
   PUBLIC_BASE_URL,
   apply,
   inject,

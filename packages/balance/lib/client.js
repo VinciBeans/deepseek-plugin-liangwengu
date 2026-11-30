@@ -1269,7 +1269,7 @@ var STYLE = `
 
 // packages/balance/src/client.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
-var BUILD_STAMP = "6623c791";
+var BUILD_STAMP = "a5398189";
 async function post(path, body) {
   const response = await fetch(path, {
     method: "POST",
