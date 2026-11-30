@@ -71,5 +71,8 @@ jobs:
           git add -A -- packages/*/lib
           git diff --cached --exit-code -- packages/*/lib
 
+      - name: Verify package manifests and artifacts
+        run: npm run verify
+
       - name: Test
         run: npm test
