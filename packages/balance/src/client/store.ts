@@ -92,9 +92,51 @@ const ACCOUNT_COOLDOWN_MS = 60_000
 /** Successes younger than this make a fresh mount skip its upstream query. */
 const FRESH_WINDOW_MS = 5_000
 
-/** Whether a caught value looks like a `TransportFailure`. */
+/** How soon a check swallowed by an in-flight poll is replayed. */
+const REPLAY_DELAY_MS = 100
+
+/** Failure codes this store knows how to render; anything else is a foreign throw. */
+const KNOWN_CODES: ReadonlySet<string> = new Set([
+  'no-key', 'unauthorized', 'network', 'api', 'invalid-response', 'disabled',
+  'host-missing', 'transport', 'malformed',
+  'signed-out', 'account-failed', 'remote-unavailable',
+])
+
+/** The failure used for anything that is not one of ours. */
+const FOREIGN_FAILURE: TransportFailure = Object.freeze({ code: 'api', message: '查询失败' })
+
+/** Clamp a number into a range, falling back when it is not a number. */
+function clamp(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, value))
+}
+
+/**
+ * Fold a probed config into the defaults, clamping every knob.
+ *
+ * The probe crosses a version boundary: an older host omits keys a newer client
+ * expects, and an undefined interval would turn the poller into a hot loop
+ * (`setTimeout(fn, undefined)` fires immediately) and disable every TTL. The host
+ * validates too, but the browser must not depend on the host it happens to meet.
+ */
+function foldRouteConfig(base: StoreConfig, probed: RouteConfig): StoreConfig {
+  const mode = probed.mode === 'account' || probed.mode === 'apikey' || probed.mode === 'auto'
+    ? probed.mode
+    : base.mode
+  return {
+    mode,
+    intervalMs: clamp(probed.pollIntervalMs, base.intervalMs, 1_000, 3_600_000),
+    accountIntervalMs: clamp(probed.accountPollIntervalMs, base.accountIntervalMs, 15_000, 3_600_000),
+    accountRetryMs: clamp(probed.accountRetryMs, base.accountRetryMs, 60_000, 3_600_000),
+    lowBalanceThreshold: clamp(probed.lowBalanceThreshold, base.lowBalanceThreshold, 0, Number.MAX_SAFE_INTEGER),
+  }
+}
+
+/** Whether a caught value looks like a `TransportFailure` this store can render. */
 function isFailure(error: unknown): error is TransportFailure {
-  return typeof error === 'object' && error !== null && typeof (error as { readonly code?: unknown }).code === 'string'
+  if (typeof error !== 'object' || error === null) return false
+  const code = (error as { readonly code?: unknown }).code
+  return typeof code === 'string' && KNOWN_CODES.has(code)
 }
 
 /**
@@ -145,6 +187,7 @@ export function createBalanceStore(opts: {
   let accountFailureStreak = 0
   let cooldownUntil: number | undefined
   /** A wake-up time that overrides the normal interval (TTL/cooldown boundary). */
+  let replayAfterFlight = false
   let retryAt: number | undefined
   const listeners = new Set<() => void>()
 
@@ -179,7 +222,7 @@ export function createBalanceStore(opts: {
   }
 
   /** Whether the account path is parked after consecutive failures. */
-  const coolingDown = (at: number): boolean => cooldownUntil !== undefined && at < cooldownUntil
+  const coolingDown = (at: number): boolean => cooldownUntil !== undefined && Math.abs(cooldownUntil - at) > 0 && at < cooldownUntil
 
   /**
    * Whether the signed-out verdict still stands without asking the service.
@@ -188,7 +231,7 @@ export function createBalanceStore(opts: {
   const signOutPending = (at: number): boolean => (
     state.signedOut
     && state.accountCheckedAt !== undefined
-    && at - state.accountCheckedAt < config.accountRetryMs
+    && Math.abs(at - state.accountCheckedAt) < config.accountRetryMs
   )
 
   /** One successful read: replace the snapshot and restore the healthy beat. */
@@ -236,7 +279,13 @@ export function createBalanceStore(opts: {
    * {@link FRESH_WINDOW_MS} skips the upstream query; the config probe still runs.
    */
   const visit = async (freshCheck: boolean): Promise<void> => {
-    if (inFlight) return
+    if (inFlight) {
+      // A mount or unhide that lands mid-flight must not be swallowed: the
+      // running poll belongs to the previous holder, so re-check shortly after
+      // it settles instead of waiting out a whole (possibly backed-off) interval.
+      replayAfterFlight = true
+      return
+    }
     inFlight = true
     retryAt = undefined
     emit({ loading: true }, state.source)
@@ -257,13 +306,7 @@ export function createBalanceStore(opts: {
         probed = null
       }
       if (probed !== null) {
-        config = {
-          mode: probed.mode,
-          intervalMs: probed.pollIntervalMs,
-          accountIntervalMs: probed.accountPollIntervalMs,
-          accountRetryMs: probed.accountRetryMs,
-          lowBalanceThreshold: probed.lowBalanceThreshold,
-        }
+        config = foldRouteConfig(config, probed)
         configReady = true
       }
 
@@ -289,7 +332,7 @@ export function createBalanceStore(opts: {
         const until = pendingSignOut
           ? (state.accountCheckedAt ?? at) + config.accountRetryMs
           : cooldownUntil ?? at
-        retryAt = Math.max(0, until - at)
+        retryAt = Math.min(config.accountRetryMs, Math.max(0, until - at))
         emit({ loading: false }, state.source, reason)
         return
       }
@@ -322,13 +365,17 @@ export function createBalanceStore(opts: {
       succeed(snapshot, reason, at)
     } catch (error) {
       fail(
-        isFailure(error) ? error : { code: 'api', message: String(error) },
+        isFailure(error) ? error : FOREIGN_FAILURE,
         decision.source,
         decision.reason,
         now(),
       )
     } finally {
       inFlight = false
+      if (replayAfterFlight) {
+        replayAfterFlight = false
+        if (running) retryAt = Math.min(retryAt ?? REPLAY_DELAY_MS, REPLAY_DELAY_MS)
+      }
     }
   }
 

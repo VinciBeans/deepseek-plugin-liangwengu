@@ -49,6 +49,30 @@ assert.equal(isPositiveDecimal('0'), false)
 assert.equal(isPositiveDecimal('-0.01'), false)
 assert.equal(isPositiveDecimal('0.01'), true)
 assert.throws(() => addDecimalStrings('abc', '1'), TypeError)
+// ── hostile inputs must fail as data errors, never as render-time throws ───
+// A huge exponent would otherwise build a multi-megabyte digit string (or throw
+// RangeError from `repeat`), and both paths can receive it: the host route and,
+// with no host gate at all, the official account payload.
+assert.throws(() => addDecimalStrings('1e+1000000', '1'), TypeError, 'an absurd exponent is refused, not expanded')
+assert.throws(() => addDecimalStrings('1e1000000000', '1'), TypeError)
+assert.equal(formatWalletAmount('1e308', 'CNY'), '1e308', 'the display degrades to the input text instead of throwing')
+assert.equal(formatWalletAmount('Infinity', 'CNY'), 'Infinity')
+
+// A non-decimal total inside an otherwise valid snapshot must not throw from
+// the render path: `isBalanceLow` runs inside React, so throwing would take the
+// whole header slot down.
+const hostile = {
+  source: 'account',
+  isAvailable: true,
+  entries: [{ currency: 'CNY', total: 'N/A' }],
+  fetchedAt: 1,
+}
+assert.equal(isBalanceLow(hostile, 10), false, 'an unparsable total is a display problem, not a low balance')
+assert.throws(
+  () => fromApiKeyBalance({ isAvailable: true, entries: [{ currency: 'CNY', totalBalance: 'abc' }] }, 1),
+  TypeError,
+  'the host-side mapper refuses a non-decimal amount too, not only the client wire',
+)
 assert.throws(() => isPositiveDecimal(''), TypeError)
 
 // ── apikey path: is_available is the provider's claim ──────────────────────

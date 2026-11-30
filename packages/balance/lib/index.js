@@ -1,10 +1,16 @@
 // packages/core/src/snapshot.ts
+var DECIMAL = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
 function fromApiKeyBalance(raw, fetchedAt) {
   return {
     source: "apikey",
     // Straight from the provider: `is_available` is their claim, not our arithmetic.
     isAvailable: raw.isAvailable,
-    entries: raw.entries.map((entry) => ({ currency: entry.currency, total: entry.totalBalance })),
+    entries: raw.entries.map((entry) => {
+      if (!DECIMAL.test(entry.totalBalance)) {
+        throw new TypeError(`not a decimal: ${entry.totalBalance}`);
+      }
+      return { currency: entry.currency, total: entry.totalBalance };
+    }),
     fetchedAt
   };
 }
@@ -85,7 +91,7 @@ var MIN_ACCOUNT_RETRY_MS = 6e4;
 var DEFAULT_LOW_BALANCE_THRESHOLD = 10;
 var DEFAULT_API_KEY_ENV = "DEEPSEEK_API_KEY";
 var DEFAULT_TIMEOUT_MS2 = 1e4;
-var BUILD_STAMP = "569d0416";
+var BUILD_STAMP = "4f9cdac6";
 var BALANCE_PATH = "/api/liangwengu-balance.balance";
 var COALESCE_MS = 1500;
 var DISABLED_MESSAGE = 'balance queries are disabled while mode is "account"; the browser half reads the account path directly';

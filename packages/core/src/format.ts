@@ -22,8 +22,13 @@ function parse(text: string): { sign: -1 | 0 | 1; int: string; frac: string } | 
   const [, signText, intText = '', fracText = '', expText = '0'] = match
   if (intText === '' && fracText === '') return null
 
+  // Same cap as the arithmetic layer: an absurd exponent is not a wallet, and
+  // expanding it would either allocate a huge string or throw RangeError — this
+  // function's contract is to degrade to the input text, never to throw.
+  const exponent = Number(expText)
+  if (!Number.isInteger(exponent) || Math.abs(exponent) > 20) return null
   const digits = `${intText}${fracText}`
-  const pointAt = intText.length + Number(expText)
+  const pointAt = intText.length + exponent
   let int: string
   let frac: string
   if (pointAt <= 0) {

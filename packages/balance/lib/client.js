@@ -263,8 +263,10 @@ function parseDecimal(text) {
   if (match === null) return null;
   const [, signText, intText = "", fracText = "", expText = "0"] = match;
   if (intText === "" && fracText === "") return null;
+  const exponent = Number(expText);
+  if (!Number.isInteger(exponent) || Math.abs(exponent) > 20) return null;
   const digits = `${intText}${fracText}`;
-  const pointAt = intText.length + Number(expText);
+  const pointAt = intText.length + exponent;
   let int;
   let frac;
   if (pointAt <= 0) {
@@ -337,7 +339,12 @@ function fromApiKeyBalance(raw, fetchedAt) {
     source: "apikey",
     // Straight from the provider: `is_available` is their claim, not our arithmetic.
     isAvailable: raw.isAvailable,
-    entries: raw.entries.map((entry) => ({ currency: entry.currency, total: entry.totalBalance })),
+    entries: raw.entries.map((entry) => {
+      if (!DECIMAL.test(entry.totalBalance)) {
+        throw new TypeError(`not a decimal: ${entry.totalBalance}`);
+      }
+      return { currency: entry.currency, total: entry.totalBalance };
+    }),
     fetchedAt
   };
 }
@@ -356,7 +363,13 @@ function fromAccountDetail(detail, fetchedAt) {
 function isBalanceLow(snapshot, threshold) {
   if (!snapshot.isAvailable) return true;
   const limit = String(threshold);
-  return snapshot.entries.some((entry) => compareDecimalStrings(entry.total, limit) < 0);
+  return snapshot.entries.some((entry) => {
+    try {
+      return compareDecimalStrings(entry.total, limit) < 0;
+    } catch {
+      return false;
+    }
+  });
 }
 
 // packages/balance/src/client/account.ts
@@ -451,8 +464,10 @@ function parse(text) {
   if (match === null) return null;
   const [, signText, intText = "", fracText = "", expText = "0"] = match;
   if (intText === "" && fracText === "") return null;
+  const exponent = Number(expText);
+  if (!Number.isInteger(exponent) || Math.abs(exponent) > 20) return null;
   const digits = `${intText}${fracText}`;
-  const pointAt = intText.length + Number(expText);
+  const pointAt = intText.length + exponent;
   let int;
   let frac;
   if (pointAt <= 0) {
@@ -553,8 +568,40 @@ var DEFAULT_CONFIG = {
 };
 var ACCOUNT_COOLDOWN_MS = 6e4;
 var FRESH_WINDOW_MS = 5e3;
+var REPLAY_DELAY_MS = 100;
+var KNOWN_CODES = /* @__PURE__ */ new Set([
+  "no-key",
+  "unauthorized",
+  "network",
+  "api",
+  "invalid-response",
+  "disabled",
+  "host-missing",
+  "transport",
+  "malformed",
+  "signed-out",
+  "account-failed",
+  "remote-unavailable"
+]);
+var FOREIGN_FAILURE = Object.freeze({ code: "api", message: "\u67E5\u8BE2\u5931\u8D25" });
+function clamp(value, fallback, min, max) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+function foldRouteConfig(base, probed) {
+  const mode = probed.mode === "account" || probed.mode === "apikey" || probed.mode === "auto" ? probed.mode : base.mode;
+  return {
+    mode,
+    intervalMs: clamp(probed.pollIntervalMs, base.intervalMs, 1e3, 36e5),
+    accountIntervalMs: clamp(probed.accountPollIntervalMs, base.accountIntervalMs, 15e3, 36e5),
+    accountRetryMs: clamp(probed.accountRetryMs, base.accountRetryMs, 6e4, 36e5),
+    lowBalanceThreshold: clamp(probed.lowBalanceThreshold, base.lowBalanceThreshold, 0, Number.MAX_SAFE_INTEGER)
+  };
+}
 function isFailure(error) {
-  return typeof error === "object" && error !== null && typeof error.code === "string";
+  if (typeof error !== "object" || error === null) return false;
+  const code = error.code;
+  return typeof code === "string" && KNOWN_CODES.has(code);
 }
 function createBalanceStore(opts) {
   const now = opts.now ?? (() => Date.now());
@@ -586,6 +633,7 @@ function createBalanceStore(opts) {
   let configReady = false;
   let accountFailureStreak = 0;
   let cooldownUntil;
+  let replayAfterFlight = false;
   let retryAt;
   const listeners = /* @__PURE__ */ new Set();
   const publish = (next) => {
@@ -609,8 +657,8 @@ function createBalanceStore(opts) {
       timer = void 0;
     }
   };
-  const coolingDown = (at) => cooldownUntil !== void 0 && at < cooldownUntil;
-  const signOutPending = (at) => state.signedOut && state.accountCheckedAt !== void 0 && at - state.accountCheckedAt < config.accountRetryMs;
+  const coolingDown = (at) => cooldownUntil !== void 0 && Math.abs(cooldownUntil - at) > 0 && at < cooldownUntil;
+  const signOutPending = (at) => state.signedOut && state.accountCheckedAt !== void 0 && Math.abs(at - state.accountCheckedAt) < config.accountRetryMs;
   const succeed = (snapshot, reason, at) => {
     if (snapshot.source === "account") {
       accountFailureStreak = 0;
@@ -646,7 +694,10 @@ function createBalanceStore(opts) {
     }, effective, reason);
   };
   const visit = async (freshCheck) => {
-    if (inFlight) return;
+    if (inFlight) {
+      replayAfterFlight = true;
+      return;
+    }
     inFlight = true;
     retryAt = void 0;
     emit({ loading: true }, state.source);
@@ -663,13 +714,7 @@ function createBalanceStore(opts) {
         probed = null;
       }
       if (probed !== null) {
-        config = {
-          mode: probed.mode,
-          intervalMs: probed.pollIntervalMs,
-          accountIntervalMs: probed.accountPollIntervalMs,
-          accountRetryMs: probed.accountRetryMs,
-          lowBalanceThreshold: probed.lowBalanceThreshold
-        };
+        config = foldRouteConfig(config, probed);
         configReady = true;
       }
       const at = now();
@@ -687,7 +732,7 @@ function createBalanceStore(opts) {
       const reason = decision.reason;
       if (effective === "account" && (pendingSignOut || coolingDown(at))) {
         const until = pendingSignOut ? (state.accountCheckedAt ?? at) + config.accountRetryMs : cooldownUntil ?? at;
-        retryAt = Math.max(0, until - at);
+        retryAt = Math.min(config.accountRetryMs, Math.max(0, until - at));
         emit({ loading: false }, state.source, reason);
         return;
       }
@@ -712,13 +757,17 @@ function createBalanceStore(opts) {
       succeed(snapshot, reason, at);
     } catch (error) {
       fail(
-        isFailure(error) ? error : { code: "api", message: String(error) },
+        isFailure(error) ? error : FOREIGN_FAILURE,
         decision.source,
         decision.reason,
         now()
       );
     } finally {
       inFlight = false;
+      if (replayAfterFlight) {
+        replayAfterFlight = false;
+        if (running) retryAt = Math.min(retryAt ?? REPLAY_DELAY_MS, REPLAY_DELAY_MS);
+      }
     }
   };
   const arm = () => {
@@ -1203,7 +1252,7 @@ var STYLE = `
 
 // packages/balance/src/client.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
-var BUILD_STAMP = "569d0416";
+var BUILD_STAMP = "4f9cdac6";
 async function post(path, body) {
   const response = await fetch(path, {
     method: "POST",

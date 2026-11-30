@@ -80,8 +80,12 @@ function parseDecimal(text: string): Decimal | null {
   if (intText === '' && fracText === '') return null
 
   // Fold the exponent into the digit string, then re-split at the point.
+  // The magnitude is capped: without it `1e1000000000` would build a string of a
+  // billion characters (or throw RangeError), and no wallet needs that scale.
+  const exponent = Number(expText)
+  if (!Number.isInteger(exponent) || Math.abs(exponent) > 20) return null
   const digits = `${intText}${fracText}`
-  const pointAt = intText.length + Number(expText)
+  const pointAt = intText.length + exponent
   let int: string
   let frac: string
   if (pointAt <= 0) {
@@ -195,7 +199,12 @@ export function fromApiKeyBalance(raw: ApiKeyBalance, fetchedAt: number): Balanc
     source: 'apikey',
     // Straight from the provider: `is_available` is their claim, not our arithmetic.
     isAvailable: raw.isAvailable,
-    entries: raw.entries.map(entry => ({ currency: entry.currency, total: entry.totalBalance })),
+    entries: raw.entries.map((entry) => {
+      if (!DECIMAL.test(entry.totalBalance)) {
+        throw new TypeError(`not a decimal: ${entry.totalBalance}`)
+      }
+      return { currency: entry.currency, total: entry.totalBalance }
+    }),
     fetchedAt,
   }
 }
@@ -235,5 +244,13 @@ export function fromAccountDetail(detail: ReadyAccountBalance, fetchedAt: number
 export function isBalanceLow(snapshot: BalanceSnapshot, threshold: number): boolean {
   if (!snapshot.isAvailable) return true
   const limit = String(threshold)
-  return snapshot.entries.some(entry => compareDecimalStrings(entry.total, limit) < 0)
+  return snapshot.entries.some((entry) => {
+    try {
+      return compareDecimalStrings(entry.total, limit) < 0
+    } catch {
+      // A total that cannot be parsed is a display problem, not a low balance;
+      // throwing here would take the whole slot down from inside a render.
+      return false
+    }
+  })
 }

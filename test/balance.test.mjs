@@ -246,6 +246,31 @@ for (const sample of [0, 0.25, 0.5, 0.75, 1]) {
   assert.equal(fake.calls(), 2, 'past the window the mount queries again')
 }
 
+// ── a stale host's probe must not become a hot loop ────────────────────────
+// An older host omits keys a newer client expects; folding the probe into the
+// defaults (with clamping) is what keeps `intervalMs` a number. Without it,
+// `setTimeout(fn, undefined)` fires immediately and every TTL compares against
+// `undefined`, so the poller spins and the signed-out retry never parks.
+{
+  const clock = makeClock()
+  const store = createBalanceStore({
+    apikey: {
+      source: 'apikey',
+      async fetch() { return { source: 'apikey', isAvailable: true, entries: [{ currency: 'CNY', total: '1' }], fetchedAt: clock.now() } },
+      // Only the keys a 0.2.0-era host would know about.
+      async probeConfig() { return { mode: 'apikey' } },
+    },
+    account: null,
+    now: clock.now,
+  })
+  await pollOnce(store)
+  const folded = store.getSnapshot()
+  assert.equal(folded.configReady, true)
+  assert.equal(folded.intervalMs, 5_000, 'a missing pollIntervalMs falls back to the default, not undefined')
+  assert.equal(folded.lowBalanceThreshold, 10)
+  assert.equal(folded.mode, 'apikey', 'a known mode still applies')
+}
+
 // ── states without data: the frozen badge table ────────────────────────────
 {
   const clock = makeClock()
