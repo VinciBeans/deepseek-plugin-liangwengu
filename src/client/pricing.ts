@@ -54,10 +54,8 @@ export interface RateRevision {
   readonly peak: TierRate
 }
 
-/** One officially priced model. */
+/** One officially priced model's rate history. */
 export interface ModelPricing {
-  /** Short display name used in the menu. */
-  name: string
   /** Revisions in ascending `effectiveFrom` order; the first covers all earlier instants. */
   readonly revisions: readonly [RateRevision, ...RateRevision[]]
 }
@@ -66,6 +64,8 @@ export interface ModelPricing {
 export interface OfficialModel {
   /** Provider-owned model id. */
   readonly id: string
+  /** Short display name used in the menu. */
+  readonly label: string
   /** Its price revisions. */
   readonly pricing: ModelPricing
 }
@@ -122,11 +122,13 @@ const PRO_RATES: RateRevision = Object.freeze({
 export const OFFICIAL_MODELS: readonly [OfficialModel, ...OfficialModel[]] = [
   {
     id: 'deepseek-flash',
-    pricing: { name: 'V4.1-Flash', revisions: [FLASH_RATES] },
+    label: 'V4.1-Flash',
+    pricing: { revisions: [FLASH_RATES] },
   },
   {
     id: 'deepseek-v4-pro',
-    pricing: { name: 'V4-Pro', revisions: [PRO_RATES] },
+    label: 'V4-Pro',
+    pricing: { revisions: [PRO_RATES] },
   },
 ]
 
@@ -144,11 +146,11 @@ export function canonicalModelId(modelId: string | null | undefined): string | u
 /**
  * Look one model id up in the official table.
  * @param modelId - provider-owned model id, including a retired alias.
- * @returns its pricing, or undefined when the id is not priced.
+ * @returns its table entry (id, label, revisions), or undefined when the id is not priced.
  */
-export function lookupPricing(modelId: string | null | undefined): ModelPricing | undefined {
+export function lookupPricing(modelId: string | null | undefined): OfficialModel | undefined {
   const id = canonicalModelId(modelId)
-  return id === undefined ? undefined : OFFICIAL_MODELS.find(entry => entry.id === id)?.pricing
+  return id === undefined ? undefined : OFFICIAL_MODELS.find(entry => entry.id === id)
 }
 
 /**
@@ -171,21 +173,20 @@ export function activeRevision(pricing: ModelPricing, atMs: number): RateRevisio
  * The next announced revision strictly after an instant.
  * @param pricing - the model's full revision list.
  * @param atMs - UTC epoch ms to look forward from.
- * @returns the upcoming revision, or undefined when none is scheduled.
+ * @returns the upcoming revision, or null when none is scheduled.
  */
-export function nextRevision(pricing: ModelPricing, atMs: number): RateRevision | undefined {
-  return pricing.revisions.find(revision => revision.effectiveFrom > atMs)
+export function nextRevision(pricing: ModelPricing, atMs: number): RateRevision | null {
+  return pricing.revisions.find(revision => revision.effectiveFrom > atMs) ?? null
 }
 
 /**
- * The rates in force for one tier at an instant.
- * @param pricing - the model's full revision list.
- * @param atMs - UTC epoch ms to resolve.
+ * The rates in force for one tier within a revision.
+ * @param revision - the revision already resolved for the instant of interest.
  * @param tier - peak or off-peak.
  * @returns the tier's per-million rates in 元.
  */
-export function rateAt(pricing: ModelPricing, atMs: number, tier: PriceTier): TierRate {
-  return activeRevision(pricing, atMs)[tier]
+export function rateAt(revision: RateRevision, tier: PriceTier): TierRate {
+  return revision[tier]
 }
 
 /** Beijing offset in ms: Asia/Shanghai is fixed at UTC+8 (no DST since 1991). */

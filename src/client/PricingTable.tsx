@@ -11,6 +11,7 @@ import { memo, useMemo } from 'react'
 import {
   OFFICIAL_MODELS,
   PRICING_UPDATED_AT,
+  activeRevision,
   formatBeijingDateTime,
   formatRate,
   nextRevision,
@@ -43,16 +44,16 @@ export const PricingTable = memo(function PricingTable({
 
   const rows = useMemo(() => OFFICIAL_MODELS.map(entry => ({
     id: entry.id,
-    name: entry.pricing.name,
-    rate: rateAt(entry.pricing, at, tier),
+    name: entry.label,
+    rate: rateAt(activeRevision(entry.pricing, at), tier),
   })), [at, tier])
 
   const upcoming = useMemo(() => {
     const groups = new Map<RateRevision, string[]>()
     for (const entry of OFFICIAL_MODELS) {
       const next = nextRevision(entry.pricing, at)
-      if (next === undefined) continue
-      groups.set(next, [...(groups.get(next) ?? []), entry.pricing.name])
+      if (next === null) continue
+      groups.set(next, [...(groups.get(next) ?? []), entry.label])
     }
     return [...groups]
   }, [at])

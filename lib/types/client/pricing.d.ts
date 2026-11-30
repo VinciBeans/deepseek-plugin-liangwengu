@@ -47,10 +47,8 @@ export interface RateRevision {
     /** Peak (高峰时段) rates; the official rule is exactly twice {@link offPeak}. */
     readonly peak: TierRate;
 }
-/** One officially priced model. */
+/** One officially priced model's rate history. */
 export interface ModelPricing {
-    /** Short display name used in the menu. */
-    name: string;
     /** Revisions in ascending `effectiveFrom` order; the first covers all earlier instants. */
     readonly revisions: readonly [RateRevision, ...RateRevision[]];
 }
@@ -58,6 +56,8 @@ export interface ModelPricing {
 export interface OfficialModel {
     /** Provider-owned model id. */
     readonly id: string;
+    /** Short display name used in the menu. */
+    readonly label: string;
     /** Its price revisions. */
     readonly pricing: ModelPricing;
 }
@@ -94,9 +94,9 @@ export declare function canonicalModelId(modelId: string | null | undefined): st
 /**
  * Look one model id up in the official table.
  * @param modelId - provider-owned model id, including a retired alias.
- * @returns its pricing, or undefined when the id is not priced.
+ * @returns its table entry (id, label, revisions), or undefined when the id is not priced.
  */
-export declare function lookupPricing(modelId: string | null | undefined): ModelPricing | undefined;
+export declare function lookupPricing(modelId: string | null | undefined): OfficialModel | undefined;
 /**
  * The revision in force at an instant.
  * @param pricing - the model's full revision list.
@@ -109,17 +109,16 @@ export declare function activeRevision(pricing: ModelPricing, atMs: number): Rat
  * The next announced revision strictly after an instant.
  * @param pricing - the model's full revision list.
  * @param atMs - UTC epoch ms to look forward from.
- * @returns the upcoming revision, or undefined when none is scheduled.
+ * @returns the upcoming revision, or null when none is scheduled.
  */
-export declare function nextRevision(pricing: ModelPricing, atMs: number): RateRevision | undefined;
+export declare function nextRevision(pricing: ModelPricing, atMs: number): RateRevision | null;
 /**
- * The rates in force for one tier at an instant.
- * @param pricing - the model's full revision list.
- * @param atMs - UTC epoch ms to resolve.
+ * The rates in force for one tier within a revision.
+ * @param revision - the revision already resolved for the instant of interest.
  * @param tier - peak or off-peak.
  * @returns the tier's per-million rates in 元.
  */
-export declare function rateAt(pricing: ModelPricing, atMs: number, tier: PriceTier): TierRate;
+export declare function rateAt(revision: RateRevision, tier: PriceTier): TierRate;
 /** Beijing offset in ms: Asia/Shanghai is fixed at UTC+8 (no DST since 1991). */
 export declare const BEIJING_OFFSET_MS: number;
 /**

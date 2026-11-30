@@ -181,7 +181,7 @@ try {
   {
     const at = PEAK_AT
     assert.equal(tierAt(at), 'peak')
-    const expected = plugin.rateAt(flash, at, 'peak')
+    const expected = plugin.rateAt(plugin.activeRevision(flash.pricing, at), 'peak')
     const { button } = await mount(at)
 
     // One line, in this order: slot label · countdown | balance. The gaps around
@@ -307,7 +307,7 @@ try {
   {
     const at = OFFPEAK_AT
     assert.equal(tierAt(at), 'offPeak')
-    const expected = plugin.rateAt(flash, at, 'offPeak')
+    const expected = plugin.rateAt(plugin.activeRevision(flash.pricing, at), 'offPeak')
     assert.deepEqual(expected, { cacheHit: 0.02, cacheMiss: 1, output: 4 })
     const { button } = await mount(at)
 

@@ -43,7 +43,7 @@ export const CompositeSection = memo(function CompositeSection({
   tier,
   sessionModelId,
 }: CompositeSectionProps) {
-  const rate = rateAt(activeEntry.pricing, revision.effectiveFrom, tier)
+  const rate = rateAt(revision, tier)
   const billed = usage !== undefined && totalTokens(usage) > 0
   const hit = usage === undefined ? null : cacheHitRate(usage)
   const composite = billed ? compositePerYiTokens(usage, rate) : null
@@ -87,7 +87,7 @@ export const CompositeSection = memo(function CompositeSection({
         <span className="dsh-lwgu-composite-unit">元 / 亿 tokens</span>
       </div>
       <div className="dsh-lwgu-note">
-        按 {activeEntry.pricing.name} · {tierLabel(tier)}单价估算
+        按 {activeEntry.label} · {tierLabel(tier)}单价估算
         {cost !== null && <> · 按当前单价折算 ≈ ¥{formatMoney(cost)}</>}
       </div>
       {revision.effectiveFrom > 0 && (
@@ -97,12 +97,12 @@ export const CompositeSection = memo(function CompositeSection({
       )}
       {legacyTargetId !== undefined && (
         <div className="dsh-lwgu-note">
-          当前模型 {sessionModelId} 是旧模型名，官方仍按 {lookupPricing(legacyTargetId)?.name ?? legacyTargetId} 计价。
+          当前模型 {sessionModelId} 是旧模型名，官方仍按 {lookupPricing(legacyTargetId)?.label ?? legacyTargetId} 计价。
         </div>
       )}
       {sessionModelId !== null && !sessionPriced && (
         <div className="dsh-lwgu-note">
-          当前模型 {sessionModelId} 不在官方价目表中，已改用 {activeEntry.pricing.name} 计价；
+          当前模型 {sessionModelId} 不在官方价目表中，已改用 {activeEntry.label} 计价；
           可点击上方模型行切换计价模型。
         </div>
       )}

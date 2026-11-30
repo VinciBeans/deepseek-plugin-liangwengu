@@ -43,7 +43,7 @@ assert.match(PRICING_SOURCE_URL, /^https:\/\/api-docs\.deepseek\.com\//)
 // deepseek-v4-pro. The retired flash names are aliases, not rows.
 assert.equal(OFFICIAL_MODELS.length, 2)
 assert.deepEqual(OFFICIAL_MODELS.map(entry => entry.id), ['deepseek-flash', 'deepseek-v4-pro'])
-assert.deepEqual(OFFICIAL_MODELS.map(entry => entry.pricing.name), ['V4.1-Flash', 'V4-Pro'])
+assert.deepEqual(OFFICIAL_MODELS.map(entry => entry.label), ['V4.1-Flash', 'V4-Pro'])
 // The fallback is named, not positional: the array order is display order, and
 // inserting a row must not silently change which model prices a session.
 assert.deepEqual(
@@ -69,12 +69,12 @@ for (const entry of OFFICIAL_MODELS) {
 // ── lookup, including the retired flash aliases ────────────────────────────
 const flash = lookupPricing('deepseek-flash')
 const pro = lookupPricing('deepseek-v4-pro')
-assert.equal(flash.revisions.length, 1)
-assert.equal(pro.revisions.length, 1)
-assert.deepEqual(rateAt(flash, 0, 'offPeak'), FLASH_OFFPEAK)
-assert.deepEqual(rateAt(flash, 0, 'peak'), FLASH_PEAK)
-assert.deepEqual(rateAt(pro, 0, 'offPeak'), PRO_OFFPEAK)
-assert.deepEqual(rateAt(pro, 0, 'peak'), PRO_PEAK)
+assert.equal(flash.pricing.revisions.length, 1)
+assert.equal(pro.pricing.revisions.length, 1)
+assert.deepEqual(rateAt(activeRevision(flash.pricing, 0), 'offPeak'), FLASH_OFFPEAK)
+assert.deepEqual(rateAt(activeRevision(flash.pricing, 0), 'peak'), FLASH_PEAK)
+assert.deepEqual(rateAt(activeRevision(pro.pricing, 0), 'offPeak'), PRO_OFFPEAK)
+assert.deepEqual(rateAt(activeRevision(pro.pricing, 0), 'peak'), PRO_PEAK)
 
 assert.deepEqual(Object.keys(LEGACY_MODEL_ALIASES).sort(), [
   'deepseek-v4-flash', 'deepseek-v4-flash-vision-exp',
@@ -100,7 +100,6 @@ assert.equal(formatBeijingDateTime(CHANGE_AT), '2026-09-10 12:00')
 assert.equal(formatBeijingDateTime(0), '1970-01-01 08:00')
 
 const synthetic = {
-  name: 'Synthetic',
   revisions: [
     { effectiveFrom: 0, offPeak: { cacheHit: 1, cacheMiss: 2, output: 3 }, peak: { cacheHit: 2, cacheMiss: 4, output: 6 } },
     { effectiveFrom: CHANGE_AT, offPeak: { cacheHit: 0.5, cacheMiss: 1, output: 2 }, peak: { cacheHit: 1, cacheMiss: 2, output: 4 } },
@@ -111,15 +110,18 @@ const after = CHANGE_AT
 assert.equal(activeRevision(synthetic, before), synthetic.revisions[0])
 assert.equal(activeRevision(synthetic, after), synthetic.revisions[1])
 assert.equal(nextRevision(synthetic, before), synthetic.revisions[1])
-assert.equal(nextRevision(synthetic, after), undefined)
-assert.deepEqual(rateAt(synthetic, before, 'offPeak'), { cacheHit: 1, cacheMiss: 2, output: 3 })
-assert.deepEqual(rateAt(synthetic, after, 'offPeak'), { cacheHit: 0.5, cacheMiss: 1, output: 2 })
-assert.deepEqual(rateAt(synthetic, after, 'peak'), { cacheHit: 1, cacheMiss: 2, output: 4 })
+assert.equal(nextRevision(synthetic, after), null)
+assert.deepEqual(rateAt(activeRevision(synthetic, before), 'offPeak'), { cacheHit: 1, cacheMiss: 2, output: 3 })
+assert.deepEqual(rateAt(activeRevision(synthetic, after), 'offPeak'), { cacheHit: 0.5, cacheMiss: 1, output: 2 })
+assert.deepEqual(rateAt(activeRevision(synthetic, after), 'peak'), { cacheHit: 1, cacheMiss: 2, output: 4 })
 // Inclusive boundary: the announced minute itself is already the new price.
-assert.deepEqual(rateAt(synthetic, after, 'offPeak'), rateAt(synthetic, CHANGE_AT + 10_000, 'offPeak'))
+assert.deepEqual(
+  rateAt(activeRevision(synthetic, after), 'offPeak'),
+  rateAt(activeRevision(synthetic, CHANGE_AT + 10_000), 'offPeak'),
+)
 // No scheduled change on the real table today.
-assert.equal(nextRevision(flash, 0), undefined)
-assert.equal(nextRevision(pro, 0), undefined)
+assert.equal(nextRevision(flash.pricing, 0), null)
+assert.equal(nextRevision(pro.pricing, 0), null)
 
 // ── buckets and cache-hit rate ─────────────────────────────────────────────
 const mix = { uncachedInputTokens: 1_000_000, cacheReadTokens: 9_000_000, cacheWriteTokens: 0, outputTokens: 1_000_000 }
