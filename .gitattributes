@@ -1,0 +1,6 @@
+# 构建产物入库、但只能以 LF 入库：esbuild 恒输出 LF，而 tsc 按平台写 EOL。
+# 不固定的话，「最后一次生成发生在哪台机器」会决定 blob 的换行，CI 的
+# 「产物与新建一致」门禁就会在另一平台上永久假红。
+* text=auto
+packages/*/lib/** text eol=lf
+lib/** text eol=lf

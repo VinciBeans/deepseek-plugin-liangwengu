@@ -45,6 +45,7 @@ import { activeRevision, canonicalModelId, FALLBACK_MODEL_ID, OFFICIAL_MODELS, t
 import { tierOf } from '../../core/src/time-slot'
 import { accountClientMetadata, createAccountTransport, probeAccountRemote, type AccountRemoteLike } from './client/account'
 import { createBalanceStore, type BalanceState, type BalanceStore } from './client/store'
+import { DSH_CLIENT_VERSION } from './client/dsh-version'
 import { badgeBalanceText, balanceTone, sourceBadgeText } from './client/view'
 import { createApikeyTransport, type RouteResponse } from './client/wire'
 import { CompositeSection } from '../../core/src/CompositeSection'
@@ -53,13 +54,6 @@ import { STYLE } from '../../core/src/styles'
 
 /** Source-identity stamp of this browser bundle; see `src/stamp.d.ts`. */
 export const BUILD_STAMP: string = __LWGU_STAMP__
-
-/**
- * Build-time define: the DSH version this client build reports to the official
- * account service. Declared locally because the bundle carries no node types;
- * `scripts/build.mjs` replaces the literal with the `--dsh-version` value.
- */
-declare const process: { readonly env: { readonly DSH_CLIENT_VERSION?: string } }
 
 /** The client services this plugin reads; both are optional at runtime (D-14). */
 interface ClientServices {
@@ -249,7 +243,7 @@ export function apply(ctx: ClientContext): void {
         // Allowed to throw: the transport wraps it into `account-failed`.
         metadata: () => accountClientMetadata(
           services.locale!.getSnapshot().active,
-          process.env.DSH_CLIENT_VERSION,
+          DSH_CLIENT_VERSION,
         ),
       })
     : null

@@ -9,37 +9,14 @@ on:
 jobs:
   build-test:
     runs-on: ubuntu-latest
-    # 多版本兼容矩阵：对 dsh-v0.1.3-alpha.1 ~ alpha.2、dsh-v0.1.5-alpha.1、
-    # alpha.2、rc.1、rc.2、dsh-v0.1.6-alpha.1、alpha.2、dsh-v0.1.7-alpha.1 与
-    # dsh-v0.2.2-rc.2 各验一遍 typecheck + build + test（0.1.3 ~ 0.1.5 各 tag
-    # 的契约面逐字一致；0.1.6 重写了客户端模块系统与槽位实现、0.1.7 又换了
-    # cordis 代际并重写组合层，但插件消费的声明逐条未变——分别验证才能守住承诺；
-    # 0.2.2 是 0.2 代首个纳入矩阵的 tag，插件消费面仍为增量，类型面新增
-    # ui-session / agent 两处增广来源）。dsh-v0.1.2-alpha.1 ~ rc.1 的兼容性已
-    # 放弃：不再入矩阵、不再验证与修复；上游出现破坏性变更时只跟进新版本，
-    # 删除旧 tag 即可。
+    # 兼容矩阵只保留受支持的 0.2 线。0.1.x 已不在支持范围：两个 bundle 的
+    # engines.dsh（>=0.2.0）与 cordis peer（>=4.1.0）会在安装期直接拒绝，
+    # 再跑 0.1.x 只会验证一个装不上的组合。
+    # 新增 tag 时连同它的 release commit pin 一起加，pin 校验会拒绝移动过的 tag。
     strategy:
       fail-fast: false
       matrix:
         harness:
-          - tag: dsh-v0.1.3-alpha.1
-            pin: d347e703908d0406b7a7ef80e3a0e594d86b2215
-          - tag: dsh-v0.1.3-alpha.2
-            pin: 82a5fd61a7cf5c293cec4bdff68f455398d685e9
-          - tag: dsh-v0.1.5-alpha.1
-            pin: 5dda764ed3aa172535a7967b06ff95d9cbfe536a
-          - tag: dsh-v0.1.5-alpha.2
-            pin: b2e3b2a0125854567a4a5fcba75782e42fe84901
-          - tag: dsh-v0.1.5-rc.1
-            pin: 183f08e9c6dde7e36cd2318eaee70b0da08fb35e
-          - tag: dsh-v0.1.5-rc.2
-            pin: fb2c4b9e698e30edb738bca4cf0618587db7d203
-          - tag: dsh-v0.1.6-alpha.1
-            pin: 0a15e36e7f82b6ed45af6fa9759f29b40dcd965d
-          - tag: dsh-v0.1.6-alpha.2
-            pin: ddefc45fbc7f8e46dd73185e68295696d1297887
-          - tag: dsh-v0.1.7-alpha.1
-            pin: c36a83ff6bb95e3f82cf79f9be7c724270a8aa61
           - tag: dsh-v0.2.2-rc.2
             pin: ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c
     steps:
@@ -86,10 +63,13 @@ jobs:
       - name: Build
         run: npm run build
 
-      # lib/ is committed and is what the tests (and consumers) load, so a
-      # stale artifact must fail the build rather than silently ship old code.
-      - name: Verify committed lib/ matches a fresh build
-        run: git diff --exit-code -- lib
+      # packages/*/lib is committed and is what the tests (and consumers) load,
+      # so a stale artifact must fail here rather than silently ship old code.
+      # `git diff` alone cannot see a brand-new file, hence the staging step.
+      - name: Verify committed artifacts match a fresh build
+        run: |
+          git add -A -- packages/*/lib
+          git diff --cached --exit-code -- packages/*/lib
 
       - name: Test
         run: npm test

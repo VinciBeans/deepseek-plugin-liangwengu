@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "梁文谷 · 余额",
+    "description": "在会话标题栏显示 DeepSeek 账户余额：已登录官方账号时读账号余额，否则用 API key 查；展开可查看本会话综合单价。",
+    "detail": "docs/DETAIL.md"
+  }
+}

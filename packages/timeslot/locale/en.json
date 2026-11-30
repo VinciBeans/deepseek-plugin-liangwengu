@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Liangwengu peak and off-peak times",
+    "description": "Shows the DeepSeek peak/off-peak window and the countdown to the next switch in the session header, with the official price table one click away.",
+    "detail": "docs/DETAIL.md"
+  }
+}

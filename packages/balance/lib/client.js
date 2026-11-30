@@ -772,6 +772,9 @@ function createBalanceStore(opts) {
   };
 }
 
+// packages/balance/src/client/dsh-version.ts
+var DSH_CLIENT_VERSION = "0.2.2-rc.5";
+
 // packages/balance/src/client/wire.ts
 var BALANCE_PATH = "/api/liangwengu-balance.balance";
 var HOST_MISSING = "host-missing";
@@ -1199,7 +1202,7 @@ var STYLE = `
 
 // packages/balance/src/client.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
-var BUILD_STAMP = "3a5f3b72";
+var BUILD_STAMP = "9e2aaccd";
 async function post(path, body) {
   const response = await fetch(path, {
     method: "POST",
@@ -1294,7 +1297,7 @@ function apply(ctx) {
     // Allowed to throw: the transport wraps it into `account-failed`.
     metadata: () => accountClientMetadata(
       services.locale.getSnapshot().active,
-      "0.2.2-rc.5"
+      DSH_CLIENT_VERSION
     )
   }) : null;
   store = createBalanceStore({ apikey: createApikeyTransport({ post }), account });

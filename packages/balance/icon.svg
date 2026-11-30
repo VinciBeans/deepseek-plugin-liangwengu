@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Balance">
+  <rect x="2" y="2" width="20" height="20" rx="6" fill="#0f9d58"/>
+  <path d="M5.5 8.5h11.2a1.8 1.8 0 0 1 1.8 1.8v5.4a1.8 1.8 0 0 1-1.8 1.8H5.5z" fill="#ffffff" opacity="0.92"/>
+  <path d="M5.5 8.5V7.2A1.7 1.7 0 0 1 7.2 5.5h8.3" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>
+  <circle cx="15.2" cy="13" r="1.35" fill="#0f9d58"/>
+</svg>

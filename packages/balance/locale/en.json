@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Liangwengu balance",
+    "description": "Shows the DeepSeek account balance in the session header — from the signed-in account when the official account service is available, otherwise from an API key — with this session's blended unit price one click away.",
+    "detail": "docs/DETAIL.md"
+  }
+}

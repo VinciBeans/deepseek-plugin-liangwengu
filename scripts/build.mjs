@@ -59,17 +59,6 @@ function esbuildBinary() {
 
 const ESBUILD = esbuildBinary()
 
-/**
- * The DSH version the browser half reports to the official account service
- * (api-design §7). It is the *host* version, never this package's own version,
- * and it must be supplied explicitly: guessing it silently would attribute the
- * plugin's balance traffic to a client build that never made it.
- */
-function dshVersion() {
-  const flag = process.argv.find(argument => argument.startsWith('--dsh-version='))
-  const value = flag?.slice('--dsh-version='.length) ?? process.env.DSH_CLIENT_VERSION
-  return value === undefined || value === '' ? undefined : value
-}
 
 const PACKAGES = [
   {
@@ -77,17 +66,12 @@ const PACKAGES = [
     id: '@liangwengu/timeslot',
     node: 'src/index.ts',
     browser: 'src/client.tsx',
-    // No account path, so no client metadata to report.
-    needsDshVersion: false,
   },
   {
     dir: 'packages/balance',
     id: '@liangwengu/balance',
     node: 'src/index.ts',
     browser: 'src/client.tsx',
-    // The account transport reports DSH_CLIENT_VERSION; without it the account
-    // path degrades to "unavailable" instead of lying about the client build.
-    needsDshVersion: true,
   },
 ]
 
@@ -130,19 +114,15 @@ function run(command, args) {
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 
-const version = dshVersion()
 const built = []
 
 for (const pkg of PACKAGES) {
-  if (pkg.needsDshVersion && version === undefined) {
-    console.warn(`[${pkg.id}] --dsh-version / DSH_CLIENT_VERSION not set: the account path will report itself unavailable`)
-  }
-
+  // Only the stamp is a build-time define. The DSH client version the account
+  // transport reports is a committed constant (packages/balance/src/client/
+  // dsh-version.ts): injecting it here would make the committed artifacts depend
+  // on the build host and break the "fresh build matches lib/**" gate.
   const stamp = await sourceStamp([`${pkg.dir}/src`, 'packages/core/src'])
   const define = [`--define:__LWGU_STAMP__=${JSON.stringify(stamp)}`]
-  if (pkg.needsDshVersion && version !== undefined) {
-    define.push(`--define:process.env.DSH_CLIENT_VERSION=${JSON.stringify(version)}`)
-  }
 
   await mkdir(`${pkg.dir}/lib`, { recursive: true })
 
