@@ -107,8 +107,6 @@ export declare function jitteredDelayMs(delayMs: number, random?: () => number):
 export declare function createBalanceStore(callStatus?: () => Promise<BalancePollResult>): BalanceStore;
 /** The poller the badge and its menu share. */
 export declare const balance: BalanceStore;
-/** Whether the account is out of balance: below the threshold, or unusable. */
-export declare function isBalanceLow(state: BalanceState): boolean;
 /** Presentation tone of the balance line: which fact deserves the colour. */
 export type BalanceTone = 'ok' | 'low' | 'stale' | 'none';
 /**

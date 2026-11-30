@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node test/time-slot.test.mjs && node test/pricing.test.mjs && node test/balance.test.mjs && node test/host.test.mjs && node test/menu.test.mjs && node test/panel-balance.test.mjs"
+    "test": "node test/time-slot.test.mjs && node test/pricing.test.mjs && node test/balance.test.mjs && node test/host.test.mjs && node test/snapshot.test.mjs && node test/menu.test.mjs && node test/panel-balance.test.mjs"
   },
   "license": "MIT",
   "devDependencies": {

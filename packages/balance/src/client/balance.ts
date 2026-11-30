@@ -284,8 +284,13 @@ function isEntryLow(entry: BalanceEntry, threshold: number): boolean {
   return Number.isFinite(amount) && amount < threshold
 }
 
-/** Whether the account is out of balance: below the threshold, or unusable. */
-export function isBalanceLow(state: BalanceState): boolean {
+/**
+ * Whether the polled state is out of balance: below the threshold, or unusable.
+ *
+ * Private because the exported `isBalanceLow` is the snapshot-level one from
+ * core/snapshot; this variant reads the state's stale-tolerant entry list.
+ */
+function stateIsLow(state: BalanceState): boolean {
   if (state.isAvailable === false) return true
   return (state.entries ?? []).some(entry => isEntryLow(entry, state.lowBalanceThreshold))
 }
@@ -301,7 +306,7 @@ export type BalanceTone = 'ok' | 'low' | 'stale' | 'none'
  */
 export function balanceTone(state: BalanceState): BalanceTone {
   const hasData = state.entries !== undefined && state.entries.length > 0
-  if (hasData && isBalanceLow(state)) return 'low'
+  if (hasData && stateIsLow(state)) return 'low'
   if (hasData) return state.failureCount > 0 ? 'stale' : 'ok'
   return 'none'
 }

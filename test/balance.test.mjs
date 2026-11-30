@@ -31,7 +31,7 @@ await import(new URL('../packages/balance/lib/client.js', import.meta.url).href)
 
 const {
   BALANCE_PATH, BUILD_STAMP, badgeBalanceText, balanceTone, createBalanceStore,
-  isBalanceLow, jitteredDelayMs, nextPollDelayMs,
+  jitteredDelayMs, nextPollDelayMs,
 } = plugin
 
 /** Let a poll's promise chain (callStatus → state write) settle. */
@@ -192,15 +192,13 @@ for (const sample of [0, 0.25, 0.5, 0.75, 1]) {
     pollIntervalMs: 5_000,
     lowBalanceThreshold: 10,
   }
-  assert.equal(isBalanceLow(low), true)
   assert.equal(balanceTone(low), 'low')
   assert.equal(badgeBalanceText(low), '￥3.20 ⚠')
-  // At the threshold is not below it.
-  assert.equal(isBalanceLow({ ...low, entries: [{ ...entry, totalBalance: '10.00' }] }), false)
+  // The amount rules themselves live on the snapshot API and are covered by
+  // snapshot.test.mjs; here only the tone derived from the polled state matters.
+  assert.equal(balanceTone({ ...low, entries: [{ ...entry, totalBalance: '10.00' }] }), 'ok')
   // An unusable account alerts regardless of the amount.
-  assert.equal(isBalanceLow({ ...low, entries: [{ ...entry, totalBalance: '999.00' }], isAvailable: false }), true)
-  // A non-numeric amount cannot be judged, and must not be treated as zero.
-  assert.equal(isBalanceLow({ ...low, entries: [{ ...entry, totalBalance: '—' }] }), false)
+  assert.equal(balanceTone({ ...low, entries: [{ ...entry, totalBalance: '999.00' }], isAvailable: false }), 'low')
 }
 
 // ── build stamp ────────────────────────────────────────────────────────────

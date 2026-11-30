@@ -30,6 +30,7 @@ __export(client_exports, {
   PRICING_SOURCE_URL: () => PRICING_SOURCE_URL,
   PRICING_UPDATED_AT: () => PRICING_UPDATED_AT,
   activeRevision: () => activeRevision,
+  addDecimalStrings: () => addDecimalStrings,
   apply: () => apply,
   badgeBalanceText: () => badgeBalanceText,
   balance: () => balance,
@@ -44,8 +45,12 @@ __export(client_exports, {
   formatHitRate: () => formatHitRate,
   formatMoney: () => formatMoney,
   formatRate: () => formatRate,
+  formatWalletAmount: () => formatWalletAmount,
+  fromAccountDetail: () => fromAccountDetail,
+  fromApiKeyBalance: () => fromApiKeyBalance,
   inject: () => inject,
   isBalanceLow: () => isBalanceLow,
+  isPositiveDecimal: () => isPositiveDecimal,
   jitteredDelayMs: () => jitteredDelayMs,
   lookupPricing: () => lookupPricing,
   nextPollDelayMs: () => nextPollDelayMs,
@@ -246,7 +251,7 @@ function tierOf(date) {
 
 // packages/balance/src/client/balance.ts
 var BALANCE_PATH = "/api/liangwengu.balance";
-var BUILD_STAMP = "8b222c9e";
+var BUILD_STAMP = "ef8cc205";
 var DEFAULT_INTERVAL_MS = 5e3;
 var DEFAULT_LOW_BALANCE_THRESHOLD = 10;
 var MAX_BACKOFF_TIER = 3;
@@ -399,13 +404,13 @@ function isEntryLow(entry, threshold) {
   const amount = Number(entry.totalBalance);
   return Number.isFinite(amount) && amount < threshold;
 }
-function isBalanceLow(state) {
+function stateIsLow(state) {
   if (state.isAvailable === false) return true;
   return (state.entries ?? []).some((entry) => isEntryLow(entry, state.lowBalanceThreshold));
 }
 function balanceTone(state) {
   const hasData = state.entries !== void 0 && state.entries.length > 0;
-  if (hasData && isBalanceLow(state)) return "low";
+  if (hasData && stateIsLow(state)) return "low";
   if (hasData) return state.failureCount > 0 ? "stale" : "ok";
   return "none";
 }
@@ -744,6 +749,155 @@ var STYLE = `
     .dsh-liangwengu { transition: none; }
   }
 `;
+
+// packages/core/src/snapshot.ts
+var DECIMAL = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
+var ZERO = { sign: 0, int: "", frac: "" };
+function parseDecimal(text) {
+  const match = DECIMAL.exec(text.trim());
+  if (match === null) return null;
+  const [, signText, intText = "", fracText = "", expText = "0"] = match;
+  if (intText === "" && fracText === "") return null;
+  const digits = `${intText}${fracText}`;
+  const pointAt = intText.length + Number(expText);
+  let int;
+  let frac;
+  if (pointAt <= 0) {
+    int = "";
+    frac = `${"0".repeat(-pointAt)}${digits}`;
+  } else if (pointAt >= digits.length) {
+    int = `${digits}${"0".repeat(pointAt - digits.length)}`;
+    frac = "";
+  } else {
+    int = digits.slice(0, pointAt);
+    frac = digits.slice(pointAt);
+  }
+  int = int.replace(/^0+/, "");
+  frac = frac.replace(/0+$/, "");
+  if (int === "" && frac === "") return ZERO;
+  return { sign: signText === "-" ? -1 : 1, int, frac };
+}
+function scaledMagnitude(decimal, scale) {
+  return BigInt(`${decimal.int}${decimal.frac.padEnd(scale, "0")}` || "0");
+}
+function scaledValue(decimal, scale) {
+  const magnitude = scaledMagnitude(decimal, scale);
+  return decimal.sign < 0 ? -magnitude : magnitude;
+}
+function render(sign, magnitude, scale) {
+  if (magnitude === 0n) return "0";
+  const digits = magnitude.toString().padStart(scale + 1, "0");
+  const int = scale === 0 ? digits : digits.slice(0, -scale);
+  const frac = scale === 0 ? "" : digits.slice(-scale).replace(/0+$/, "");
+  return `${sign < 0 ? "-" : ""}${int}${frac === "" ? "" : `.${frac}`}`;
+}
+function addDecimalStrings(a, b) {
+  const left = parseDecimal(a);
+  const right = parseDecimal(b);
+  if (left === null) throw new TypeError(`not a decimal: ${a}`);
+  if (right === null) throw new TypeError(`not a decimal: ${b}`);
+  const scale = Math.max(left.frac.length, right.frac.length);
+  const sum = scaledValue(left, scale) + scaledValue(right, scale);
+  const sign = sum < 0n ? -1 : sum > 0n ? 1 : 0;
+  return render(sign, sum < 0n ? -sum : sum, scale);
+}
+function isPositiveDecimal(text) {
+  const parsed = parseDecimal(text);
+  if (parsed === null) throw new TypeError(`not a decimal: ${text}`);
+  return parsed.sign === 1;
+}
+function compareDecimalStrings(a, b) {
+  const left = parseDecimal(a);
+  const right = parseDecimal(b);
+  if (left === null) throw new TypeError(`not a decimal: ${a}`);
+  if (right === null) throw new TypeError(`not a decimal: ${b}`);
+  const scale = Math.max(left.frac.length, right.frac.length);
+  const aValue = scaledValue(left, scale);
+  const bValue = scaledValue(right, scale);
+  return aValue === bValue ? 0 : aValue < bValue ? -1 : 1;
+}
+function mergeWallets(wallets) {
+  const totals = /* @__PURE__ */ new Map();
+  for (const wallet of wallets) {
+    const previous = totals.get(wallet.currency);
+    totals.set(
+      wallet.currency,
+      previous === void 0 ? addDecimalStrings(wallet.balance, "0") : addDecimalStrings(previous, wallet.balance)
+    );
+  }
+  return [...totals].map(([currency, total]) => ({ currency, total }));
+}
+function fromApiKeyBalance(raw, fetchedAt) {
+  return {
+    source: "apikey",
+    // Straight from the provider: `is_available` is their claim, not our arithmetic.
+    isAvailable: raw.isAvailable,
+    entries: raw.entries.map((entry) => ({ currency: entry.currency, total: entry.totalBalance })),
+    fetchedAt
+  };
+}
+function fromAccountDetail(detail, fetchedAt) {
+  if (!Array.isArray(detail.bonusWallets)) {
+    throw new TypeError("account balance payload is missing bonusWallets");
+  }
+  return {
+    source: "account",
+    // The service answered "ready"; zero totals are still a successful read.
+    isAvailable: true,
+    entries: mergeWallets([...detail.value, ...detail.bonusWallets]),
+    fetchedAt
+  };
+}
+function isBalanceLow(snapshot, threshold) {
+  if (!snapshot.isAvailable) return true;
+  const limit = String(threshold);
+  return snapshot.entries.some((entry) => compareDecimalStrings(entry.total, limit) < 0);
+}
+
+// packages/core/src/format.ts
+var SYMBOLS = Object.freeze({ CNY: "\uFFE5", USD: "$" });
+var DECIMAL2 = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
+function parse(text) {
+  const match = DECIMAL2.exec(text.trim());
+  if (match === null) return null;
+  const [, signText, intText = "", fracText = "", expText = "0"] = match;
+  if (intText === "" && fracText === "") return null;
+  const digits = `${intText}${fracText}`;
+  const pointAt = intText.length + Number(expText);
+  let int;
+  let frac;
+  if (pointAt <= 0) {
+    int = "";
+    frac = `${"0".repeat(-pointAt)}${digits}`;
+  } else if (pointAt >= digits.length) {
+    int = `${digits}${"0".repeat(pointAt - digits.length)}`;
+    frac = "";
+  } else {
+    int = digits.slice(0, pointAt);
+    frac = digits.slice(pointAt);
+  }
+  int = int.replace(/^0+/, "");
+  frac = frac.replace(/0+$/, "");
+  if (int === "" && frac === "") return { sign: 0, int: "", frac: "" };
+  return { sign: signText === "-" ? -1 : 1, int, frac };
+}
+function group(digits) {
+  return digits.replace(/\B(?=(\d{3})+$)/g, ",");
+}
+function formatWalletAmount(total, currency) {
+  const parsed = parse(total);
+  if (parsed === null) return total;
+  const symbol = SYMBOLS[currency];
+  const negative = parsed.sign === -1;
+  const cents = BigInt(parsed.int || "0") * 100n + BigInt(parsed.frac.padEnd(2, "0").slice(0, 2) || "0");
+  const zeroValue = parsed.sign === 0;
+  const unsigned = (amount2) => symbol === void 0 ? `${currency} ${amount2}` : `${symbol}${amount2}`;
+  if (cents === 0n && !zeroValue) {
+    return negative ? `-${unsigned("0.00")}` : "<0.01";
+  }
+  const amount = `${group((cents / 100n).toString())}.${(cents % 100n).toString().padStart(2, "0")}`;
+  return negative ? `-${unsigned(amount)}` : unsigned(amount);
+}
 
 // packages/balance/src/client.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");

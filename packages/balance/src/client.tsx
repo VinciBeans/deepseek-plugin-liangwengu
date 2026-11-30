@@ -155,10 +155,20 @@ export {
   balanceTone,
   badgeBalanceText,
   createBalanceStore,
-  isBalanceLow,
   jitteredDelayMs,
   nextPollDelayMs,
 } from './client/balance'
+
+// 双路径共用的快照模型、十进制算术与金额格式化（契约 §2.4/§2.8）。
+export {
+  addDecimalStrings,
+  fromAccountDetail,
+  fromApiKeyBalance,
+  isBalanceLow,
+  isPositiveDecimal,
+} from '../../core/src/snapshot'
+export type { AccountBalanceDetail, AccountWalletLike, ApiKeyBalance, BalanceSnapshot, WalletEntry, WalletSource } from '../../core/src/snapshot'
+export { formatWalletAmount } from '../../core/src/format'
 
 /** Required services (cordis fiber inject): the slot registry. */
 export const inject = ['slots']

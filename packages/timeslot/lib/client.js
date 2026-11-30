@@ -694,7 +694,7 @@ function TimeSlotIndicator({ useProjection, sessionId }) {
     )
   ] });
 }
-var BUILD_STAMP = "6ef8bb48";
+var BUILD_STAMP = "b6b7c86a";
 var inject = ["slots"];
 function apply(ctx) {
   ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register({
