@@ -1,0 +1,8 @@
+{
+  "name": "@liangwengu/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "梁文谷 v2 的共享库：峰谷算术、官方价目表、面板外壳与格式化。不发布、不是 bundle，由两个 bundle 在构建期内联，无运行期依赖（见 docs/api-design.md §1）。",
+  "license": "MIT"
+}

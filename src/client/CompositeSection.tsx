@@ -23,7 +23,7 @@ import {
   type PriceTier,
   type RateRevision,
   type TokenBuckets,
-} from './pricing'
+} from '../../packages/core/src/pricing'
 
 export interface CompositeSectionProps {
   /** Cumulative session usage; undefined until the projection reports any. */

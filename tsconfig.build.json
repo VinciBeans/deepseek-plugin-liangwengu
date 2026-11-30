@@ -1,11 +1,16 @@
 {
+  // `rootDir` is the repository root, not `src`, because the bundles import the
+  // build-time-inlined `packages/core` sources. Pointing rootDir at `src` makes
+  // tsc reject every core import (TS6059). Emitted paths therefore keep their
+  // directory prefix: lib/types/src/index.d.ts, lib/types/packages/core/src/*.d.ts.
+  // package.json `types` fields point at the prefixed paths.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
     "emitDeclarationOnly": true,
     "declaration": true,
     "outDir": "lib/types",
-    "rootDir": "src"
+    "rootDir": "."
   },
-  "include": ["src"]
+  "include": ["src", "packages/core/src"]
 }

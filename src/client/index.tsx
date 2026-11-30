@@ -52,18 +52,18 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-token-meter/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/types'
 import type {} from '@deepseek-ai/dsh-agent/types'
-import { activeRevision, canonicalModelId, FALLBACK_MODEL_ID, OFFICIAL_MODELS, type OfficialModel } from './pricing'
+import { activeRevision, canonicalModelId, FALLBACK_MODEL_ID, OFFICIAL_MODELS, type OfficialModel } from '../../packages/core/src/pricing'
 import {
   formatCountdown,
   getSlotLabel,
   getSlotRemaining,
   tierOf,
-} from './time-slot'
+} from '../../packages/core/src/time-slot'
 import { badgeBalanceText, balance, balanceTone } from './balance'
 import { BalanceSection } from './BalanceSection'
 import { CompositeSection } from './CompositeSection'
 import { PricingTable } from './PricingTable'
-import { STYLE } from './styles'
+import { STYLE } from '../../packages/core/src/styles'
 
 /** Slot-supplied props: the session projection read seat. */
 type IndicatorProps = PropsRuntime<'conversation.session.header.utilities'>
@@ -300,14 +300,14 @@ export {
   getBeijingWeekday,
   getSlotLabel,
   getSlotRemaining,
-} from './time-slot'
+} from '../../packages/core/src/time-slot'
 
 // Same for the statutory-holiday calendar the slot arithmetic consults.
 export {
   HOLIDAY_SOURCE_URL,
   HOLIDAY_SPANS,
   isStatutoryHoliday,
-} from './holidays'
+} from '../../packages/core/src/holidays'
 
 // Same for the pricing math.
 export {
@@ -331,7 +331,7 @@ export {
   rateAt,
   tierLabel,
   totalTokens,
-} from './pricing'
+} from '../../packages/core/src/pricing'
 
 // Same for the balance poller and its display rules.
 export {

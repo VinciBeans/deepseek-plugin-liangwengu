@@ -40,17 +40,27 @@ async function sourceFiles(dir) {
 }
 
 /**
+ * Source roots hashed into the stamp, in a fixed order. `packages/core` is a
+ * build-time-inlined library, so its sources belong to every bundle's identity:
+ * leaving it out would make a core edit invisible to the stamp.
+ */
+const STAMP_ROOTS = ['src', 'packages/core/src']
+
+/**
  * Source-identity stamp: a short hash over the POSIX-relative path and the
  * contents of every source file, with line endings normalised so a CRLF
- * checkout and an LF checkout of the same commit stamp identically.
+ * checkout and an LF checkout of the same commit stamp identically. Each path
+ * is prefixed with its root, so two files cannot collide across roots.
  */
 async function sourceStamp() {
   const hash = createHash('sha256')
-  for (const file of await sourceFiles('src')) {
-    hash.update(relative('src', file).split(sep).join('/'))
-    hash.update('\0')
-    hash.update((await readFile(file, 'utf8')).replace(/\r\n/g, '\n'))
-    hash.update('\0')
+  for (const root of STAMP_ROOTS) {
+    for (const file of await sourceFiles(root)) {
+      hash.update(`${root}/${relative(root, file).split(sep).join('/')}`)
+      hash.update('\0')
+      hash.update((await readFile(file, 'utf8')).replace(/\r\n/g, '\n'))
+      hash.update('\0')
+    }
   }
   return hash.digest('hex').slice(0, 8)
 }
