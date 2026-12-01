@@ -1,6 +1,6 @@
 {
   "name": "@liangwengu/timeslot",
-  "version": "0.3.0",
+  "version": "1.0.1",
   "description": "梁文谷·峰谷时段：会话标题栏右侧的算力时段胶囊（当前梁文峰/梁文谷 + 倒计时），展开显示 DeepSeek 官方价目表。与「梁文谷·余额」彼此独立安装、独立启停。",
   "type": "module",
   "license": "MIT",

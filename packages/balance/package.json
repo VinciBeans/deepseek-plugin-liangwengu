@@ -1,6 +1,6 @@
 {
   "name": "@liangwengu/balance",
-  "version": "0.3.0",
+  "version": "1.0.1",
   "description": "梁文谷·余额：会话标题栏右侧的 DeepSeek 账户余额胶囊，支持官方账号与 API key 两条读取路径，展开显示本会话综合单价。与「梁文谷·峰谷时段」彼此独立安装、独立启停。",
   "type": "module",
   "license": "MIT",

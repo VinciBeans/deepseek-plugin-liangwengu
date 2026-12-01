@@ -1,7 +1,7 @@
 {
   "name": "liangwengu",
-  "version": "0.4.0",
-  "description": "梁文谷：在 DSH 会话标题栏显示 DeepSeek 算力峰谷时段与账户余额。两个胶囊在插件配置里各自可关：峰谷时段（含官方价目表）与余额（含本会话综合单价，支持官方账号与 API key 两条读取路径）。",
+  "version": "1.0.1",
+  "description": "梁文谷：在 DSH 会话标题栏显示 DeepSeek 算力峰谷时段与账户余额。装一次得到两个组件——峰谷时段（含官方价目表）与余额（含本会话综合单价，支持官方账号与 API key 两条读取路径），在插件页各自启用或禁用。",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/src/index.d.ts",

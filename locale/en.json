@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Liangwengu",
-    "description": "Shows the DeepSeek peak/off-peak window and the account balance in the session header: the timeslot capsule carries the official price table, the balance capsule carries this session's blended unit price. Each capsule can be switched off in the plugin config.",
+    "description": "Shows the DeepSeek peak/off-peak window and the account balance in the session header. One install yields two components — the timeslot capsule with the official price table, and the balance capsule with this session's blended unit price — each switchable on the Plugins page.",
     "detail": "docs/DETAIL.md"
   }
 }

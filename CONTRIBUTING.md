@@ -8,14 +8,14 @@ Node 22+，`npm install` 一次装齐构建与测试依赖。类型层面还有�
 
 ```
 packages/core/        构建期内联的私有库：峰谷算术、价目表、快照、样式、面板外壳与共享块
-packages/timeslot/    bundle：峰谷时段胶囊 + 价目表面板（宿主半侧是空 apply）
-packages/balance/     bundle：余额胶囊 + 综合单价面板 + 宿主路由 + 账号 Remote 适配
+packages/timeslot/    峰谷时段组件：胶囊 + 价目表面板（无宿主行为）
+packages/balance/     余额组件：胶囊 + 综合单价面板 + 宿主路由 + 账号 Remote 适配
 scripts/build.mjs     逐包构建：esbuild(native CLI) + tsc，产物落 packages/*/lib
-test/                 九套测试，全部通过 __ModuleLoader__ 加载构建产物
+test/                 十一套测试，全部加载构建产物（根 bundle 与两个内部包）
 docs/                 契约、架构、边界清单、测试设计、复核记录
 ```
 
-两个 bundle 互不 import，共享逻辑只能进 `packages/core`；`core` 不引 `@deepseek-ai/*`、不引 cordis。
+两个组件互不 import，共享逻辑只能进 `packages/core`；`core` 不引 `@deepseek-ai/*`、不引 cordis。两根 patch 行指向同一个包，靠 `config.half` 决定各行挂哪一半——客户端 `apply(ctx, config)` 收到的是本行 config。
 
 ## 命令
 
@@ -29,7 +29,8 @@ npm test              # 九套串行，全部读 packages/*/lib/client.js
 
 `packages/*/lib/**` 随仓库提交，克隆即可安装使用；改源码后必须重新构建并一起提交。CI 会重建并校验提交的产物与新构建逐字节一致（`git add -A -- packages/*/lib && git diff --cached --exit-code`），所以产物过期会让构建失败，而不是悄悄发布旧代码。
 
-- 宿主半侧 `lib/index.js` 由 `dsh web` 启动时导入一次，改完要重启 web 进程；浏览器半侧刷新页面即可。
+- 浏览器半侧支持动态加载：重新装包（或让宿主重新组合行）后刷新页面即取新产物。浏览器按「包名 + 版本」缓存模块，所以**改了客户端代码要同时改 `package.json` 的 `version`**，否则页面可能继续跑旧模块——这类症状很容易被误判成「代码没生效」。
+- 宿主半侧 `lib/index.js` 由 `dsh web` 启动时导入一次，改动宿主代码后需要重新加载宿主进程。
 - 换行由 `.gitattributes` 固定为 LF：esbuild 恒输出 LF，而 tsc 按平台写 EOL，不固定就会在另一平台永久假红。
 - 构建注入 `__LWGU_STAMP__`：对「本包 src + packages/core/src」的相对路径与内容取哈希。它只能由源码决定，不能掺入构建时间、commit 或命令行参数——否则同一份源码会产出不同字节。两个包各有一枚，互不相同；指纹只在两半不一致时才出现在界面上。
 - 报给官方账号服务的 `DSH_CLIENT_VERSION` 也不是构建参数，而是 `packages/balance/src/client/dsh-version.ts` 里的常量：产物入库的前提下，任何由构建机决定的值都会让上面的门禁因无关原因变红。在新 DSH 版本上完成契约核对时随该次核对一起改。
