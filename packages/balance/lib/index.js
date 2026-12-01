@@ -24,9 +24,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// .deps/node_modules/cosmokit/lib/index.cjs
+// node_modules/cosmokit/lib/index.cjs
 var require_lib = __commonJS({
-  ".deps/node_modules/cosmokit/lib/index.cjs"(exports, module) {
+  "node_modules/cosmokit/lib/index.cjs"(exports, module) {
     "use strict";
     var __defProp2 = Object.defineProperty;
     var __getOwnPropDesc2 = Object.getOwnPropertyDescriptor;
@@ -397,9 +397,9 @@ var require_lib = __commonJS({
   }
 });
 
-// .deps/node_modules/schemastery/lib/index.cjs
+// node_modules/schemastery/lib/index.cjs
 var require_lib2 = __commonJS({
-  ".deps/node_modules/schemastery/lib/index.cjs"(exports, module) {
+  "node_modules/schemastery/lib/index.cjs"(exports, module) {
     "use strict";
     var __defProp2 = Object.defineProperty;
     var __name = (target, value) => __defProp2(target, "name", { value, configurable: true });

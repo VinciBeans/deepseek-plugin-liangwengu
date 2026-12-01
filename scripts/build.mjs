@@ -21,7 +21,7 @@
  * deny (spawn EPERM). The CLI produces byte-identical output.
  */
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
@@ -116,6 +116,22 @@ async function sourceStamp(roots) {
   return hash.digest('hex').slice(0, 8)
 }
 
+/**
+ * Make an emitted artifact independent of where its dependencies live.
+ *
+ * esbuild namespaces inlined CommonJS modules by their resolved path, so a build
+ * that reaches dependencies through a junction or a private install directory
+ * (`.deps/node_modules/...`) writes that prefix into the artifact. CI installs at
+ * the standard path and would then produce different bytes for identical sources,
+ * failing the committed-artifact gate. Folding the prefix back to
+ * `node_modules/` keeps the artifact a function of the sources alone.
+ * @param file - emitted artifact path.
+ */
+async function normalizeArtifact(file) {
+  const source = await readFile(file, 'utf8')
+  const normalized = source.replace(/(^|[^A-Za-z0-9_.\-])\.deps\/node_modules\//g, '$1node_modules/')
+  if (normalized !== source) await writeFile(file, normalized)
+}
 function run(command, args) {
   const result = spawnSync(command, args, { stdio: 'inherit' })
   if (result.error) {
@@ -151,6 +167,7 @@ for (const pkg of PACKAGES) {
     ...define,
     '--log-level=info',
   ])
+  await normalizeArtifact(`${pkg.dir}/lib/index.js`)
 
   // ── browser half ────────────────────────────────────────────────────────
   run(ESBUILD, [
@@ -171,6 +188,7 @@ for (const pkg of PACKAGES) {
     '--footer:js=return module.exports; } });',
     '--log-level=info',
   ])
+  await normalizeArtifact(`${pkg.dir}/lib/client.js`)
 
   // ── type declarations ───────────────────────────────────────────────────
   // rootDir is `packages`, so emitted paths keep their package prefix:
